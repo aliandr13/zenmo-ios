@@ -92,8 +92,15 @@ scripts/
 
 ## API
 
-Points to `http://localhost:8080` in debug builds and `https://zenmo.fyi` in release. Change `baseURL` in
-`APIClient.swift` if needed.
+Points to `http://localhost:8080` in debug builds on the simulator and `https://zenmo.fyi` in release. Change
+`baseURL` in `APIClient.swift` if needed.
+
+### Debug builds on a real device
+
+On a phone, `localhost` is the phone itself, so a Debug device build reaches the back end on your Mac by its Bonjour
+name. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` (git-ignored), set your `DEVELOPMENT_TEAM` and
+`ZENMO_DEV_HOST` (`scutil --get LocalHostName` + `.local`), then run `xcodegen generate`. The phone and the Mac must be
+on the same network, and iOS asks once to allow local network access. Release builds don't use any of this.
 
 ## Features
 

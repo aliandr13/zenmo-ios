@@ -1,0 +1,7 @@
+// Copy to Config/Local.xcconfig (git-ignored) to run Debug builds on a real device, then `xcodegen generate`.
+
+// Your Apple developer team (Xcode → Settings → Accounts), for automatic signing.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Your Mac's Bonjour name (`scutil --get LocalHostName` + ".local"), where the phone finds the back end.
+ZENMO_DEV_HOST = Your-Mac.local
