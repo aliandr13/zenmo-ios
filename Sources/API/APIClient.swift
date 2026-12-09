@@ -35,15 +35,6 @@ private extension APIClientError {
     }
 }
 
-extension Error {
-    /// The request may succeed if tried again later: no connection, a timeout, or a server error (5xx).
-    var isTransient: Bool {
-        if let urlError = self as? URLError { return urlError.code != .cancelled }
-        if case .httpError(let status, _) = self as? APIClientError { return status >= 500 }
-        return false
-    }
-}
-
 actor APIClient {
     static let shared = APIClient()
     private init() {}

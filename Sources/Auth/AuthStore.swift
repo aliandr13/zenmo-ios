@@ -5,8 +5,9 @@ final class AuthStore: ObservableObject {
     @Published var currentUser: CurrentUser?
     @Published var isLoading = false
     @Published var isRestoring = true
-    /// Set when the saved session could not be checked at launch (offline, server error). The tokens are kept, and
-    /// the user can retry or log out.
+    /// Set when the saved session could not be checked at launch for any reason other than a rejected session
+    /// (offline, 5xx, 408/429, a captive portal's HTML page...). The tokens are kept, and the user can retry or log
+    /// out.
     @Published var restoreError: String?
 
     var isAuthenticated: Bool { currentUser != nil }
@@ -72,13 +73,13 @@ final class AuthStore: ObservableObject {
         do {
             currentUser = try await AuthAPI.me()
         } catch APIClientError.unauthorized {
-            // The refresh token was rejected: APIClient already cleared the tokens; show the login screen.
-        } catch where error.isTransient {
-            // Offline or server error: the session may still be valid, so keep it and let the user retry.
-            restoreError = error.localizedDescription
-        } catch {
-            // Anything else (e.g. an unexpected response) won't fix itself: end the session.
+            // The session is rejected. Usually APIClient already cleared the tokens (refresh token rejected), but a
+            // 401 can also follow a successful refresh: log out so the tokens are cleared and revoked either way.
             await logout()
+        } catch {
+            // Anything else may be temporary or not ours (offline, 5xx, 429, a captive portal answering with HTML):
+            // keep the session and let the user retry or log out.
+            restoreError = error.localizedDescription
         }
     }
 
