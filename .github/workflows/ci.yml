@@ -61,13 +61,23 @@ jobs:
       # Simulator build: no signing. Warnings fail the build, like `swiftlint --strict`.
       - name: Test
         run: |
+          set -o pipefail
           xcodebuild test \
             -project ZenmoApp.xcodeproj \
             -scheme ZenmoApp \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
-            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES 2>&1 | tee build.log
+
+      # SWIFT_TREAT_WARNINGS_AS_ERRORS misses warnings inside macro expansions (e.g. `#expect`), which the log shows
+      # as `macro expansion #expect:1:59: warning: …`. Any compiler warning (`<file>:<line>:<col>: warning:`) fails.
+      - name: No compiler warnings
+        run: |
+          if grep -E ':[0-9]+:[0-9]+: warning:' build.log | sort -u; then
+            echo "::error::The build has compiler warnings (listed above)"
+            exit 1
+          fi
 
       - name: Coverage
         if: success()
