@@ -60,7 +60,7 @@ Points to `http://localhost:8080` in debug builds and `https://zenmo.fyi` in rel
   and an *Add transaction* form (account, category, date, amount, currency, optional description, status, merchant).
   The amount is signed (negative = expense, positive = income); posted transactions update the account balance on the
   server, and the currency must match the account's.
-- **Settings** — shows the signed-in email and a *Log out* button.
+- **Settings** — shows the signed-in email and a *Log out* button (also revokes the session on the server).
 
 ## Status
 
