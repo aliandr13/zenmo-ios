@@ -9,8 +9,32 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if auth.isAuthenticated {
             MainTabView()
+        } else if let restoreError = auth.restoreError {
+            RestoreErrorView(message: restoreError)
         } else {
             LoginView()
+        }
+    }
+}
+
+/// The saved session could not be checked at launch (offline, server error): retry, or log out and start over.
+private struct RestoreErrorView: View {
+    @EnvironmentObject private var auth: AuthStore
+    let message: String
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Can't reach Zenmo", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Retry") {
+                Task { await auth.retryRestore() }
+            }
+            .buttonStyle(.borderedProminent)
+            Button("Log out", role: .destructive) {
+                Task { await auth.logout() }
+            }
         }
     }
 }

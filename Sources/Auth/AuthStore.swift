@@ -5,13 +5,19 @@ final class AuthStore: ObservableObject {
     @Published var currentUser: CurrentUser?
     @Published var isLoading = false
     @Published var isRestoring = true
+    /// Set when the saved session could not be checked at launch (offline, server error). The tokens are kept, and
+    /// the user can retry or log out.
+    @Published var restoreError: String?
 
     var isAuthenticated: Bool { currentUser != nil }
 
+    /// The `APIClient` generation of this store's session; an expiry of any other generation is ignored.
+    private var sessionGeneration: Int?
+
     init() {
         Task { [weak self] in
-            await APIClient.shared.setAuthFailureHandler { [weak self] in
-                await self?.sessionExpired()
+            await APIClient.shared.setAuthFailureHandler { [weak self] expired in
+                await self?.sessionExpired(generation: expired)
             }
             await self?.tryRestoreSession()
         }
@@ -37,10 +43,19 @@ final class AuthStore: ObservableObject {
     /// server. Errors are ignored: the token then just expires on its own.
     func logout() async {
         let refresh = await APIClient.shared.endSession()
+        sessionGeneration = nil
         currentUser = nil
+        restoreError = nil
         if let refresh {
             try? await AuthAPI.logout(refreshToken: refresh)
         }
+    }
+
+    /// Tries again to load the user of the saved session after `restoreError`.
+    func retryRestore() async {
+        isRestoring = true
+        defer { isRestoring = false }
+        await loadRestoredUser()
     }
 
     // MARK: - Private
@@ -48,19 +63,36 @@ final class AuthStore: ObservableObject {
     private func tryRestoreSession() async {
         defer { isRestoring = false }
         guard let (access, refresh) = KeychainService.loadTokens() else { return }
-        await APIClient.shared.setTokens(access: access, refresh: refresh)
-        // A rejected refresh token already cleared the tokens (APIClient). On a network error keep them, so the
-        // next launch can restore the session.
-        currentUser = try? await AuthAPI.me()
+        sessionGeneration = await APIClient.shared.setTokens(access: access, refresh: refresh)
+        await loadRestoredUser()
     }
 
-    /// The server rejected the refresh token: show the login screen.
-    private func sessionExpired() {
+    private func loadRestoredUser() async {
+        restoreError = nil
+        do {
+            currentUser = try await AuthAPI.me()
+        } catch APIClientError.unauthorized {
+            // The refresh token was rejected: APIClient already cleared the tokens; show the login screen.
+        } catch where error.isTransient {
+            // Offline or server error: the session may still be valid, so keep it and let the user retry.
+            restoreError = error.localizedDescription
+        } catch {
+            // Anything else (e.g. an unexpected response) won't fix itself: end the session.
+            await logout()
+        }
+    }
+
+    /// The server rejected the refresh token of session `generation`: show the login screen, unless a newer session
+    /// (a login that finished meanwhile) has replaced it.
+    private func sessionExpired(generation: Int) {
+        guard generation == sessionGeneration else { return }
+        sessionGeneration = nil
         currentUser = nil
+        restoreError = nil
     }
 
     private func storeTokens(_ tokens: TokensResponse) async {
-        await APIClient.shared.setTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
+        sessionGeneration = await APIClient.shared.setTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
         KeychainService.saveTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
     }
 }
