@@ -42,6 +42,16 @@ enum AccountType: String, Codable, CaseIterable, Sendable {
         case .credit: "Credit"
         }
     }
+
+    /// Display order in account pickers: Credit, Checking, Cash, Savings (same as the web UI).
+    var sortOrder: Int {
+        switch self {
+        case .credit: 0
+        case .checking: 1
+        case .cash: 2
+        case .savings: 3
+        }
+    }
 }
 
 struct AccountResponse: Codable, Identifiable, Sendable {
@@ -55,6 +65,20 @@ struct AccountResponse: Codable, Identifiable, Sendable {
     let paymentDueDay: Int?
     let closingDay: Int?
     let archived: Bool
+
+    /// Picker label that tells apart accounts with the same name, e.g. "AmEx - Credit".
+    var pickerLabel: String { "\(name) - \(type.displayName)" }
+}
+
+extension [AccountResponse] {
+    /// Ordered for pickers: by type (Credit, Checking, Cash, Savings), then by name ignoring case and accents.
+    func sortedForPicker() -> [AccountResponse] {
+        sorted { a, b in
+            if a.type.sortOrder != b.type.sortOrder { return a.type.sortOrder < b.type.sortOrder }
+            return a.name.compare(b.name, options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                == .orderedAscending
+        }
+    }
 }
 
 // MARK: - Categories
