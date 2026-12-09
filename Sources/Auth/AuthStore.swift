@@ -9,7 +9,12 @@ final class AuthStore: ObservableObject {
     var isAuthenticated: Bool { currentUser != nil }
 
     init() {
-        Task { await tryRestoreSession() }
+        Task { [weak self] in
+            await APIClient.shared.setAuthFailureHandler { [weak self] in
+                await self?.sessionExpired()
+            }
+            await self?.tryRestoreSession()
+        }
     }
 
     func login(email: String, password: String) async throws {
@@ -28,10 +33,14 @@ final class AuthStore: ObservableObject {
         currentUser = try await AuthAPI.me()
     }
 
+    /// Clears the session locally first (the UI returns to login at once), then revokes the refresh token on the
+    /// server. Errors are ignored: the token then just expires on its own.
     func logout() async {
-        await APIClient.shared.clearTokens()
-        KeychainService.clearTokens()
+        let refresh = await APIClient.shared.endSession()
         currentUser = nil
+        if let refresh {
+            try? await AuthAPI.logout(refreshToken: refresh)
+        }
     }
 
     // MARK: - Private
@@ -40,12 +49,14 @@ final class AuthStore: ObservableObject {
         defer { isRestoring = false }
         guard let (access, refresh) = KeychainService.loadTokens() else { return }
         await APIClient.shared.setTokens(access: access, refresh: refresh)
-        do {
-            currentUser = try await AuthAPI.me()
-        } catch {
-            await APIClient.shared.clearTokens()
-            KeychainService.clearTokens()
-        }
+        // A rejected refresh token already cleared the tokens (APIClient). On a network error keep them, so the
+        // next launch can restore the session.
+        currentUser = try? await AuthAPI.me()
+    }
+
+    /// The server rejected the refresh token: show the login screen.
+    private func sessionExpired() {
+        currentUser = nil
     }
 
     private func storeTokens(_ tokens: TokensResponse) async {

@@ -37,6 +37,13 @@ actor APIClient {
     private(set) var accessToken: String?
     private(set) var storedRefreshToken: String?
 
+    /// The refresh in progress. Parallel 401s await this one task instead of each refreshing: the back end
+    /// rotates the refresh token on every use, so a second refresh with the old token would be rejected.
+    private var refreshTask: Task<Void, Error>?
+
+    /// Called after the server rejected the refresh token (the session is over and the tokens are cleared).
+    private var onAuthFailure: (@Sendable () async -> Void)?
+
     func setTokens(access: String, refresh: String) {
         accessToken = access
         storedRefreshToken = refresh
@@ -47,47 +54,47 @@ actor APIClient {
         storedRefreshToken = nil
     }
 
+    func setAuthFailureHandler(_ handler: @escaping @Sendable () async -> Void) {
+        onAuthFailure = handler
+    }
+
+    /// Clears the tokens (memory + Keychain) and returns the refresh token they held, so it can be revoked.
+    func endSession() -> String? {
+        let refresh = storedRefreshToken
+        clearTokens()
+        KeychainService.clearTokens()
+        return refresh
+    }
+
     // MARK: - Public interface
 
     func get<T: Decodable & Sendable>(_ path: String) async throws -> T {
         let url = try makeURL(path)
-        do {
-            return try await execute(url: url, method: "GET", body: nil, token: accessToken)
-        } catch APIClientError.unauthorized {
-            try await doRefresh()
-            return try await execute(url: url, method: "GET", body: nil, token: accessToken)
+        return try await withAuth { token in
+            try await self.execute(url: url, method: "GET", body: nil, token: token)
         }
     }
 
     func post<B: Encodable & Sendable, T: Decodable & Sendable>(_ path: String, body: B) async throws -> T {
         let url = try makeURL(path)
         let encoded = try encoder.encode(body)
-        do {
-            return try await execute(url: url, method: "POST", body: encoded, token: accessToken)
-        } catch APIClientError.unauthorized {
-            try await doRefresh()
-            return try await execute(url: url, method: "POST", body: encoded, token: accessToken)
+        return try await withAuth { token in
+            try await self.execute(url: url, method: "POST", body: encoded, token: token)
         }
     }
 
     func put<B: Encodable & Sendable, T: Decodable & Sendable>(_ path: String, body: B) async throws -> T {
         let url = try makeURL(path)
         let encoded = try encoder.encode(body)
-        do {
-            return try await execute(url: url, method: "PUT", body: encoded, token: accessToken)
-        } catch APIClientError.unauthorized {
-            try await doRefresh()
-            return try await execute(url: url, method: "PUT", body: encoded, token: accessToken)
+        return try await withAuth { token in
+            try await self.execute(url: url, method: "PUT", body: encoded, token: token)
         }
     }
 
     func delete(_ path: String) async throws {
         let url = try makeURL(path)
-        do {
-            try await executeVoid(url: url, method: "DELETE", body: nil, token: accessToken)
-        } catch APIClientError.unauthorized {
-            try await doRefresh()
-            try await executeVoid(url: url, method: "DELETE", body: nil, token: accessToken)
+        try await withAuth { token in
+            try await self.executeVoid(url: url, method: "DELETE", body: nil, token: token)
         }
     }
 
@@ -98,21 +105,65 @@ actor APIClient {
         return try await execute(url: url, method: "POST", body: encoded, token: nil)
     }
 
+    /// For auth endpoints without a Bearer token that return no body (logout).
+    func postPublicVoid<B: Encodable & Sendable>(_ path: String, body: B) async throws {
+        let url = try makeURL(path)
+        let encoded = try encoder.encode(body)
+        try await executeVoid(url: url, method: "POST", body: encoded, token: nil)
+    }
+
     // MARK: - Private
 
-    private func doRefresh() async throws {
+    /// Sends a request with the current access token. On a 401 it refreshes once (unless another caller already
+    /// refreshed since this request was sent) and retries once.
+    private func withAuth<T: Sendable>(_ send: (String?) async throws -> T) async throws -> T {
+        let token = accessToken
+        do {
+            return try await send(token)
+        } catch APIClientError.unauthorized {
+            if accessToken == token {
+                try await refreshTokens()
+            }
+            return try await send(accessToken)
+        }
+    }
+
+    /// Single-flight refresh: the first caller starts it, the others await the same task.
+    private func refreshTokens() async throws {
+        if let running = refreshTask {
+            return try await running.value
+        }
+        let task = Task { try await performRefresh() }
+        refreshTask = task
+        defer { refreshTask = nil }
+        try await task.value
+    }
+
+    /// Logs out only when the server rejects the refresh token (400/401). Network and other errors are rethrown
+    /// and the tokens are kept: the session may still be valid.
+    private func performRefresh() async throws {
         guard let refresh = storedRefreshToken else { throw APIClientError.unauthorized }
         let url = try makeURL("/api/auth/refresh")
         let encoded = try encoder.encode(RefreshRequest(refreshToken: refresh))
+        let tokens: TokensResponse
         do {
-            let tokens: TokensResponse = try await execute(url: url, method: "POST", body: encoded, token: nil)
-            setTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
-            KeychainService.saveTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
-        } catch {
-            clearTokens()
-            KeychainService.clearTokens()
+            tokens = try await execute(url: url, method: "POST", body: encoded, token: nil)
+        } catch APIClientError.unauthorized, APIClientError.httpError(400, _) {
+            if storedRefreshToken == refresh {
+                await expireSession()
+            }
             throw APIClientError.unauthorized
         }
+        // The user may have logged out (or logged in again) while the refresh was in flight.
+        guard storedRefreshToken == refresh else { throw APIClientError.unauthorized }
+        setTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
+        KeychainService.saveTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
+    }
+
+    private func expireSession() async {
+        clearTokens()
+        KeychainService.clearTokens()
+        await onAuthFailure?()
     }
 
     private func execute<T: Decodable & Sendable>(

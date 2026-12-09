@@ -15,6 +15,14 @@ enum AuthAPI {
         )
     }
 
+    /// Revokes the refresh token on the server. Always 204, also for an unknown token.
+    static func logout(refreshToken: String) async throws {
+        try await APIClient.shared.postPublicVoid(
+            "/api/auth/logout",
+            body: RefreshRequest(refreshToken: refreshToken)
+        )
+    }
+
     static func me() async throws -> CurrentUser {
         try await APIClient.shared.get("/api/auth/me")
     }
