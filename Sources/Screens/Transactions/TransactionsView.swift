@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 final class TransactionsViewModel: ObservableObject {
     @Published var transactions: [TxnResponse] = []
+    /// All accounts, archived included (old transactions still show their names), in picker order.
     @Published var accounts: [AccountResponse] = []
     @Published var categories: [CategoryResponse] = []
     @Published var isLoading = true
@@ -14,8 +15,13 @@ final class TransactionsViewModel: ObservableObject {
     private var isLastPage = false
     private let pageSize = 20
 
+    /// Accounts a new transaction can use: archived ones are left out (like the web).
+    var activeAccounts: [AccountResponse] {
+        accounts.filter { !$0.archived }
+    }
+
     func accountName(for id: String) -> String {
-        accounts.first { $0.id == id }?.name ?? "Unknown account"
+        accounts.first { $0.id == id }?.pickerLabel ?? "Unknown account"
     }
 
     func categoryName(for id: String?) -> String? {
@@ -29,7 +35,7 @@ final class TransactionsViewModel: ObservableObject {
         do {
             async let accountsResult = AccountsAPI.list()
             async let categoriesResult = CategoriesAPI.list()
-            accounts = try await accountsResult
+            accounts = try await accountsResult.sortedForPicker()
             categories = try await categoriesResult
         } catch {
             // Filters and labels are best-effort; the transaction list below still loads.
@@ -126,7 +132,7 @@ struct TransactionsView: View {
                         Task { await viewModel.reload() }
                     }
                     ForEach(viewModel.accounts) { account in
-                        Button(account.name) {
+                        Button(account.pickerLabel) {
                             viewModel.selectedAccountId = account.id
                             Task { await viewModel.reload() }
                         }
@@ -242,8 +248,8 @@ private struct AddTransactionView: View {
                 Section {
                     Picker("Account", selection: $accountId) {
                         Text("Select").tag("")
-                        ForEach(viewModel.accounts) { account in
-                            Text(account.name).tag(account.id)
+                        ForEach(viewModel.activeAccounts) { account in
+                            Text(account.pickerLabel).tag(account.id)
                         }
                     }
                     Picker("Category", selection: $categoryId) {
