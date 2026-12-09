@@ -38,10 +38,17 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      # Pinned XcodeGen release (same version as locally: `xcodegen --version`); bump the version and checksum together.
       - name: Generate the Xcode project
+        env:
+          XCODEGEN_VERSION: 2.49.0
+          XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
         run: |
-          brew install xcodegen
-          xcodegen generate
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       # Simulator names change with every Xcode on the runner image: take an iPhone from the newest iOS runtime.
       - name: Pick a simulator
@@ -74,13 +81,13 @@ jobs:
       # as `macro expansion #expect:1:59: warning: …`. Any compiler warning (`<file>:<line>:<col>: warning:`) fails.
       - name: No compiler warnings
         run: |
-          if grep -E ':[0-9]+:[0-9]+: warning:' build.log | sort -u; then
+          if grep -E ':[0-9]+:[0-9]+: warning:' build.log > warnings.txt; then
+            sort -u warnings.txt
             echo "::error::The build has compiler warnings (listed above)"
             exit 1
           fi
 
       - name: Coverage
-        if: success()
         run: |
           xcrun xccov view --report --only-targets TestResults.xcresult | tee coverage.txt
           echo '```' >> "$GITHUB_STEP_SUMMARY"
