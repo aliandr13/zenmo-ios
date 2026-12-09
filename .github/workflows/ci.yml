@@ -1,0 +1,103 @@
+name: CI
+
+# Lint and unit tests on every pull request and on main (ZEN-072).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Cancel superseded PR runs only: every push to main keeps its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: SwiftLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Same version as `brew install swiftlint` locally; bump both together.
+    container: ghcr.io/realm/swiftlint:0.65.1
+    steps:
+      - uses: actions/checkout@v7
+
+      # github-actions-logging puts each violation on the PR's changed lines.
+      - run: swiftlint lint --strict --reporter github-actions-logging
+
+  test:
+    name: Build and test
+    runs-on: macos-latest
+    timeout-minutes: 30 # a hung simulator fails fast instead of running to GitHub's 6-hour default
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      # Pinned XcodeGen release (same version as locally: `xcodegen --version`); bump the version and checksum together.
+      - name: Generate the Xcode project
+        env:
+          XCODEGEN_VERSION: 2.49.0
+          XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+
+      # Simulator names change with every Xcode on the runner image: take an iPhone from the newest iOS runtime.
+      - name: Pick a simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | contains("iOS")) ]
+            | sort_by(.key | capture("iOS-(?<major>[0-9]+)-(?<minor>[0-9]+)") | (.major | tonumber) * 100 + (.minor | tonumber))
+            | reverse | map(.value[] | select(.name | startswith("iPhone"))) | first | .udid')
+          if [ -z "$udid" ] || [ "$udid" = "null" ]; then
+            xcrun simctl list devices available
+            echo "::error::No iPhone simulator available" && exit 1
+          fi
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices available | grep "$udid"
+
+      # Simulator build: no signing. Warnings fail the build, like `swiftlint --strict`.
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project ZenmoApp.xcodeproj \
+            -scheme ZenmoApp \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES 2>&1 | tee build.log
+
+      # SWIFT_TREAT_WARNINGS_AS_ERRORS misses warnings inside macro expansions (e.g. `#expect`), which the log shows
+      # as `macro expansion #expect:1:59: warning: …`. Any compiler warning (`<file>:<line>:<col>: warning:`) fails.
+      - name: No compiler warnings
+        run: |
+          if grep -E ':[0-9]+:[0-9]+: warning:' build.log > warnings.txt; then
+            sort -u warnings.txt
+            echo "::error::The build has compiler warnings (listed above)"
+            exit 1
+          fi
+
+      - name: Coverage
+        run: |
+          xcrun xccov view --report --only-targets TestResults.xcresult | tee coverage.txt
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat coverage.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: TestResults.xcresult
+          path: TestResults.xcresult
+          retention-days: 7

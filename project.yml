@@ -26,3 +26,38 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+
+  ZenmoAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Tests
+    dependencies:
+      # Hosted in the app (TEST_HOST) for `@testable import ZenmoApp`. Unsigned (CI: CODE_SIGNING_ALLOWED=NO), the
+      # Keychain calls may fail (errSecMissingEntitlement); no test reads the Keychain back, so they don't depend on it
+      - target: ZenmoApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zenmo.ZenmoAppTests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+
+schemes:
+  ZenmoApp:
+    build:
+      targets:
+        ZenmoApp: all
+        ZenmoAppTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      coverageTargets:
+        - ZenmoApp
+      targets:
+        - ZenmoAppTests
+    archive:
+      config: Release
