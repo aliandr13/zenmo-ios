@@ -15,7 +15,13 @@ final class AuthStore: ObservableObject {
     /// The `APIClient` generation of this store's session; an expiry of any other generation is ignored.
     private var sessionGeneration: Int?
 
-    init() {
+    /// - Parameter restoresSession: false skips loading the saved session at launch (and registering the auth-failure
+    ///   handler): used when the app only hosts the unit tests.
+    init(restoresSession: Bool = true) {
+        guard restoresSession else {
+            isRestoring = false
+            return
+        }
         Task { [weak self] in
             await APIClient.shared.setAuthFailureHandler { [weak self] expired in
                 await self?.sessionExpired(generation: expired)
