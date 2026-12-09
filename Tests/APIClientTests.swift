@@ -135,7 +135,8 @@ struct APIClientTests {
         let server = StubServer { request, _ in
             switch request.url?.path {
             case Self.refreshPath:
-                Thread.sleep(forTimeInterval: 0.2) // keep the refresh in flight while the other 401s arrive
+                // All five requests are sent with the old token. Each later 401 either joins the refresh in flight
+                // or skips it because the token already changed; both paths must end in one refresh.
                 return (200, Self.rotatedTokens)
             default:
                 let fresh = request.value(forHTTPHeaderField: "Authorization") == "Bearer new-access"

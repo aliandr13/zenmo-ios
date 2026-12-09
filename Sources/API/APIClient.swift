@@ -38,7 +38,9 @@ private extension APIClientError {
 actor APIClient {
     static let shared = APIClient()
 
-    /// The app uses `shared`; tests pass a session whose `URLProtocol` stubs the server.
+    /// For tests only (they pass a session whose `URLProtocol` stubs the server): the app must use `shared`. A second
+    /// client would have its own refresh task and generation, so its refresh would not be single-flight with `shared`'s
+    /// and would rotate the refresh token under it.
     init(session: URLSession = .shared) {
         self.session = session
     }

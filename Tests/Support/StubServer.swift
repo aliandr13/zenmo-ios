@@ -109,6 +109,9 @@ private extension URLRequest {
 }
 
 /// Holds a stub response until the test opens it, so the test can act while a request is in flight.
+///
+/// Warning: `pass()` blocks a URL-loading thread, and the system may run every `URLProtocol` on that one thread. Send
+/// no other stubbed request between `waitUntilReached()` and `open()`: it could hang until the CI job times out.
 final class Gate: @unchecked Sendable {
     private let lock = NSLock()
     private let opened = DispatchSemaphore(value: 0)

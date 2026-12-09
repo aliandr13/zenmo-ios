@@ -34,7 +34,8 @@ targets:
     sources:
       - path: Tests
     dependencies:
-      # Hosted in the app (TEST_HOST), so `@testable import ZenmoApp` and the Keychain work in the simulator
+      # Hosted in the app (TEST_HOST) for `@testable import ZenmoApp`. Unsigned (CI: CODE_SIGNING_ALLOWED=NO), the
+      # Keychain calls may fail (errSecMissingEntitlement); no test reads the Keychain back, so they don't depend on it
       - target: ZenmoApp
     settings:
       base:
