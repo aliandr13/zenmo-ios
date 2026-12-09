@@ -227,6 +227,7 @@ private struct AddTransactionView: View {
     @State private var accountId = ""
     @State private var categoryId = ""
     @State private var date = Date()
+    @State private var postDate = Date()
     @State private var amountText = ""
     @State private var currency = "USD"
     @State private var description = ""
@@ -251,7 +252,16 @@ private struct AddTransactionView: View {
                             Text(category.name).tag(category.id)
                         }
                     }
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    DatePicker("Transaction date", selection: $date, displayedComponents: .date)
+                        .onChange(of: date) { oldDate, newDate in
+                            // The posted date follows the transaction date while they are equal, and can never
+                            // be earlier (the API rejects that).
+                            let calendar = Calendar.current
+                            if calendar.isDate(postDate, inSameDayAs: oldDate)
+                                || calendar.startOfDay(for: postDate) < calendar.startOfDay(for: newDate) {
+                                postDate = newDate
+                            }
+                        }
                     TextField("Amount", text: $amountText)
                         .keyboardType(.decimalPad)
                     TextField("Currency", text: $currency)
@@ -263,6 +273,14 @@ private struct AddTransactionView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    if status == .posted {
+                        DatePicker(
+                            "Posted date",
+                            selection: $postDate,
+                            in: Calendar.current.startOfDay(for: date)...,
+                            displayedComponents: .date
+                        )
+                    }
                     TextField("Merchant (optional)", text: $merchant)
                 }
 
@@ -303,7 +321,7 @@ private struct AddTransactionView: View {
             accountId: accountId,
             categoryId: categoryId.isEmpty ? nil : categoryId,
             transactionDate: DateOnlyFormatter.string(from: date),
-            postDate: nil,
+            postDate: status == .posted ? DateOnlyFormatter.string(from: postDate) : nil,
             amount: amount,
             currency: currency,
             description: trimmedDescription.isEmpty ? nil : trimmedDescription,
@@ -327,7 +345,8 @@ private enum DateOnlyFormatter {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .iso8601)
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        // The picked date is a local calendar day: format it in the device's zone, not UTC (ZEN-071).
+        formatter.timeZone = .autoupdatingCurrent
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()
