@@ -12,8 +12,8 @@ enum APIClientError: LocalizedError, Sendable {
             return "Session expired. Please log in again."
         case .httpError(_, let msg):
             return msg
-        case .decoding(let e):
-            return "Unexpected server response: \(e.localizedDescription)"
+        case .decoding(let error):
+            return "Unexpected server response: \(error.localizedDescription)"
         case .invalidURL:
             return "Invalid URL"
         }
@@ -37,9 +37,13 @@ private extension APIClientError {
 
 actor APIClient {
     static let shared = APIClient()
-    private init() {}
 
-    private let session = URLSession.shared
+    /// The app uses `shared`; tests pass a session whose `URLProtocol` stubs the server.
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    private let session: URLSession
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -215,7 +219,8 @@ actor APIClient {
     private func execute<T: Decodable & Sendable>(
         url: URL, method: String, body: Data?, token: String?
     ) async throws -> T {
-        let (data, response) = try await session.data(for: buildRequest(url: url, method: method, body: body, token: token))
+        let request = buildRequest(url: url, method: method, body: body, token: token)
+        let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 { throw APIClientError.unauthorized }
         guard (200..<300).contains(status) else {
@@ -230,7 +235,8 @@ actor APIClient {
     }
 
     private func executeVoid(url: URL, method: String, body: Data?, token: String?) async throws {
-        let (data, response) = try await session.data(for: buildRequest(url: url, method: method, body: body, token: token))
+        let request = buildRequest(url: url, method: method, body: body, token: token)
+        let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 { throw APIClientError.unauthorized }
         guard (200..<300).contains(status) else {

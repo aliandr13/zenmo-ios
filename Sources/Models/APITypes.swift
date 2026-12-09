@@ -73,9 +73,9 @@ struct AccountResponse: Codable, Identifiable, Sendable {
 extension [AccountResponse] {
     /// Ordered for pickers: by type (Credit, Checking, Cash, Savings), then by name ignoring case and accents.
     func sortedForPicker() -> [AccountResponse] {
-        sorted { a, b in
-            if a.type.sortOrder != b.type.sortOrder { return a.type.sortOrder < b.type.sortOrder }
-            return a.name.compare(b.name, options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        sorted { lhs, rhs in
+            if lhs.type.sortOrder != rhs.type.sortOrder { return lhs.type.sortOrder < rhs.type.sortOrder }
+            return lhs.name.compare(rhs.name, options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                 == .orderedAscending
         }
     }

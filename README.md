@@ -20,6 +20,27 @@ open ZenmoApp.xcodeproj
 
 `project.yml` is the XcodeGen spec — the `.xcodeproj` is generated and not committed.
 
+## Tests and lint
+
+```bash
+brew install swiftlint
+swiftlint lint --strict      # SwiftLint rules in .swiftlint.yml (CI fails on any warning)
+
+xcodegen generate
+xcodebuild test -project ZenmoApp.xcodeproj -scheme ZenmoApp \
+  -destination 'platform=iOS Simulator,name=<an installed iPhone>' CODE_SIGNING_ALLOWED=NO
+```
+
+Or press ⌘U in Xcode. Unit tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/) and live in
+`Tests/`: JSON decoding of the API types, and `APIClient` against a stubbed server (`Tests/Support/StubServer.swift`,
+a `URLProtocol`) — error mapping, refresh and retry on 401, single-flight refresh, session generations.
+
+If `xcodebuild` or `swiftlint` says the active developer directory is the Command Line Tools, run
+`sudo xcode-select -s /Applications/Xcode.app` (or prefix the command with
+`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`).
+
+CI (`.github/workflows/ci.yml`) runs SwiftLint and the tests on every pull request and on `main`.
+
 ## Project structure
 
 ```
@@ -44,6 +65,10 @@ Sources/
     │   └── AccountsView.swift
     └── Transactions/
         └── TransactionsView.swift
+Tests/
+├── APITypesDecodingTests.swift   # API JSON decoding/encoding
+├── APIClientTests.swift          # APIClient against a stubbed server
+└── Support/StubServer.swift      # URLProtocol stub + test helpers
 ```
 
 ## API

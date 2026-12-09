@@ -1,0 +1,85 @@
+name: CI
+
+# Lint and unit tests on every pull request and on main (ZEN-072).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: SwiftLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Same version as `brew install swiftlint` locally; bump both together.
+    container: ghcr.io/realm/swiftlint:0.65.1
+    steps:
+      - uses: actions/checkout@v7
+
+      # github-actions-logging puts each violation on the PR's changed lines.
+      - run: swiftlint lint --strict --reporter github-actions-logging
+
+  test:
+    name: Build and test
+    runs-on: macos-latest
+    timeout-minutes: 30 # a hung simulator fails fast instead of running to GitHub's 6-hour default
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # Simulator names change with every Xcode on the runner image: take an iPhone from the newest iOS runtime.
+      - name: Pick a simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | contains("iOS")) ]
+            | sort_by(.key | capture("iOS-(?<major>[0-9]+)-(?<minor>[0-9]+)") | (.major | tonumber) * 100 + (.minor | tonumber))
+            | reverse | map(.value[] | select(.name | startswith("iPhone"))) | first | .udid')
+          if [ -z "$udid" ] || [ "$udid" = "null" ]; then
+            xcrun simctl list devices available
+            echo "::error::No iPhone simulator available" && exit 1
+          fi
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices available | grep "$udid"
+
+      # Simulator build: no signing. Warnings fail the build, like `swiftlint --strict`.
+      - name: Test
+        run: |
+          xcodebuild test \
+            -project ZenmoApp.xcodeproj \
+            -scheme ZenmoApp \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+
+      - name: Coverage
+        if: success()
+        run: |
+          xcrun xccov view --report --only-targets TestResults.xcresult | tee coverage.txt
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat coverage.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: TestResults.xcresult
+          path: TestResults.xcresult
+          retention-days: 7
