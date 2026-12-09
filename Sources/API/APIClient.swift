@@ -20,6 +20,21 @@ enum APIClientError: LocalizedError, Sendable {
     }
 }
 
+private extension APIClientError {
+    /// A response to `/api/auth/refresh` that means the refresh token will never work again: 401 or any other 4xx
+    /// except 408 (timeout) and 429 (rate limit), which are worth retrying.
+    var rejectsRefreshToken: Bool {
+        switch self {
+        case .unauthorized:
+            return true
+        case .httpError(let status, _):
+            return (400..<500).contains(status) && status != 408 && status != 429
+        case .decoding, .invalidURL:
+            return false
+        }
+    }
+}
+
 extension Error {
     /// The request may succeed if tried again later: no connection, a timeout, or a server error (5xx).
     var isTransient: Bool {
@@ -151,16 +166,21 @@ actor APIClient {
             return try await running.task.value
         }
         let current = generation
-        let task = Task { try await performRefresh(generation: current) }
-        refreshTask = (current, task)
-        defer {
-            if refreshTask?.generation == current { refreshTask = nil }
+        // The task clears itself as soon as the refresh ends, so a later 401 starts a new refresh instead of joining a
+        // finished one (and getting its stale error). The body runs on this actor only after `refreshTask` is set.
+        let task = Task {
+            defer {
+                if refreshTask?.generation == current { refreshTask = nil }
+            }
+            try await performRefresh(generation: current)
         }
+        refreshTask = (current, task)
         try await task.value
     }
 
-    /// Logs out only when the server rejects the refresh token (400/401). Network and other errors are rethrown
-    /// and the tokens are kept: the session may still be valid.
+    /// Logs out only when the refresh token is rejected: any 4xx except 408/429 (the back end answers 400/401; a
+    /// proxy may answer e.g. 403/404). Network errors, 5xx, 408 and 429 are rethrown and the tokens are kept: the
+    /// session may still be valid.
     private func performRefresh(generation refreshGeneration: Int) async throws {
         guard generation == refreshGeneration, let refresh = storedRefreshToken else {
             throw APIClientError.unauthorized
@@ -170,7 +190,7 @@ actor APIClient {
         let tokens: TokensResponse
         do {
             tokens = try await execute(url: url, method: "POST", body: encoded, token: nil)
-        } catch APIClientError.unauthorized, APIClientError.httpError(400, _) {
+        } catch let error as APIClientError where error.rejectsRefreshToken {
             if generation == refreshGeneration {
                 await expireSession()
             }
