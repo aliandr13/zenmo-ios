@@ -11,6 +11,30 @@ enum TxnFormMode: Identifiable {
         case .edit(let txn): txn.id
         }
     }
+
+    /// The edited row; `nil` when adding.
+    var editing: TxnResponse? {
+        if case .edit(let txn) = self { return txn }
+        return nil
+    }
+
+    /// Types the form offers: all when adding; a transfer stays a transfer, a transaction can't become one.
+    var kinds: [TxnKind] {
+        guard let editing else { return TxnKind.allCases }
+        return editing.isTransfer ? [.transfer] : [.expense, .income]
+    }
+
+    /// Accounts the edited row already uses: they stay selectable even if archived.
+    var keptAccountIds: Set<String> {
+        guard let editing else { return [] }
+        return Set([editing.accountId, editing.counterpartAccountId].compactMap { $0 })
+    }
+
+    /// Editing a transfer whose other account was deleted: it can only be deleted (the API rejects an update).
+    var isIncompleteTransfer: Bool {
+        guard let editing else { return false }
+        return editing.isTransfer && editing.counterpartAccountId == nil
+    }
 }
 
 /// The values the transaction form edits: blank for a new row, or prefilled from an existing one (like the web's
@@ -40,7 +64,7 @@ struct TxnFormValues: Equatable {
 
     /// Prefilled from an existing row. For a transfer leg, From is the outgoing (negative) side's account and To the
     /// incoming one's, whichever leg was opened; the side of a deleted account is "".
-    init(editing txn: TxnResponse, today: Date = Date()) {
+    init(editing txn: TxnResponse, today: Date = Date(), locale: Locale = .current) {
         let date = DateOnlyFormatter.date(from: txn.transactionDate) ?? today
         self.init(kind: .expense, accountId: txn.accountId, today: date)
         if txn.isTransfer {
@@ -53,7 +77,7 @@ struct TxnFormValues: Equatable {
             categoryId = txn.categoryId ?? ""
             merchant = txn.merchant ?? ""
         }
-        amountText = "\(txn.amount.magnitude)"
+        amountText = AmountText.string(from: txn.amount.magnitude, locale: locale)
         description = txn.description ?? ""
         status = txn.status
         postDate = Self.postDate(for: txn, transactionDate: date, today: today)
@@ -71,7 +95,12 @@ struct TxnFormValues: Equatable {
 
 extension TxnFormValues {
     /// The first problem with the form, or `nil` when it can be saved. `currency` is the selected account's.
-    func validationError(currency: String?) -> String? {
+    /// The entered amount, read with the device's decimal separator; `nil` if the text is not a plain number.
+    func amount(locale: Locale = .current) -> Decimal? {
+        AmountText.decimal(from: amountText, locale: locale)
+    }
+
+    func validationError(currency: String?, locale: Locale = .current) -> String? {
         let isTransfer = kind == .transfer
         if accountId.isEmpty || currency == nil {
             return isTransfer ? "Select the account to transfer from" : "Select an account"
@@ -79,7 +108,7 @@ extension TxnFormValues {
         if isTransfer && toAccountId.isEmpty {
             return "Select the account to transfer to"
         }
-        guard let magnitude = Decimal(string: amountText) else { return "Enter a valid amount" }
+        guard let magnitude = amount(locale: locale) else { return "Enter a valid amount" }
         return magnitude > 0 ? nil : "Amount must be greater than 0"
     }
 
@@ -87,8 +116,10 @@ extension TxnFormValues {
         status == .posted ? DateOnlyFormatter.string(from: postDate) : nil
     }
 
-    private var descriptionToSend: String? {
-        let trimmed = description.trimmingCharacters(in: .whitespaces)
+    private var descriptionToSend: String? { Self.trimmedOrNil(description) }
+
+    private static func trimmedOrNil(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -114,9 +145,32 @@ extension TxnFormValues {
             amount: kind.signedAmount(magnitude),
             currency: currency,
             description: descriptionToSend,
-            merchant: merchant.isEmpty ? nil : merchant,
+            merchant: Self.trimmedOrNil(merchant),
             status: status
         )
+    }
+}
+
+/// Amount text in the form. The decimal pad shows the locale's separator (`,` in e.g. de_DE), which
+/// `Decimal(string:)` would stop at ("19,95" → 19), so the text is read in full or rejected: digits with one decimal
+/// separator — the locale's or `.` — and an optional leading `-` (so a negative amount gets its own message). Grouping
+/// separators are rejected, never misread.
+enum AmountText {
+    static func decimal(from text: String, locale: Locale = .current) -> Decimal? {
+        var normalized = text.trimmingCharacters(in: .whitespaces)
+        let separator = locale.decimalSeparator ?? "."
+        if separator != "." {
+            normalized = normalized.replacingOccurrences(of: separator, with: ".")
+        }
+        guard normalized.wholeMatch(of: /-?(\d+\.?\d*|\.\d+)/) != nil else { return nil }
+        return Decimal(string: normalized, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// The amount with the locale's decimal separator and no grouping, so it can be edited and read back.
+    static func string(from amount: Decimal, locale: Locale = .current) -> String {
+        let plain = "\(amount)"
+        let separator = locale.decimalSeparator ?? "."
+        return separator == "." ? plain : plain.replacingOccurrences(of: ".", with: separator)
     }
 }
 

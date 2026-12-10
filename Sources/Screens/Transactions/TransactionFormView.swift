@@ -6,12 +6,7 @@ struct TransactionFormView: View {
     @ObservedObject var viewModel: TransactionsViewModel
     @Environment(\.dismiss) private var dismiss
 
-    /// The edited row; `nil` when adding.
-    private let editing: TxnResponse?
-    /// Accounts the edited row already uses: they stay selectable even if archived.
-    private let keptAccountIds: Set<String>
-    /// Editing a transfer whose other account was deleted: it can only be deleted (the API rejects an update).
-    private let isIncompleteTransfer: Bool
+    private let mode: TxnFormMode
 
     @State private var values: TxnFormValues
     @State private var errorMessage: String?
@@ -20,30 +15,20 @@ struct TransactionFormView: View {
 
     init(viewModel: TransactionsViewModel, mode: TxnFormMode) {
         self.viewModel = viewModel
+        self.mode = mode
         switch mode {
         case .add:
-            editing = nil
-            keptAccountIds = []
-            isIncompleteTransfer = false
             // Viewing one account: a new transaction is most likely for it (unless it is archived).
             let selected = viewModel.accounts.selectable().first { $0.id == viewModel.selectedAccountId }
             _values = State(initialValue: TxnFormValues(kind: viewModel.lastAddedKind, accountId: selected?.id ?? ""))
         case .edit(let txn):
-            let values = TxnFormValues(editing: txn)
-            editing = txn
-            keptAccountIds = Set([values.accountId, values.toAccountId].filter { !$0.isEmpty })
-            isIncompleteTransfer = txn.isTransfer && (values.accountId.isEmpty || values.toAccountId.isEmpty)
-            _values = State(initialValue: values)
+            _values = State(initialValue: TxnFormValues(editing: txn))
         }
     }
 
+    private var editing: TxnResponse? { mode.editing }
+    private var isIncompleteTransfer: Bool { mode.isIncompleteTransfer }
     private var isTransfer: Bool { values.kind == .transfer }
-
-    /// Types the form offers: all when adding; a transfer stays a transfer, a transaction can't become one.
-    private var kinds: [TxnKind] {
-        guard let editing else { return TxnKind.allCases }
-        return editing.isTransfer ? [.transfer] : [.expense, .income]
-    }
 
     private var title: String {
         switch (editing != nil, isTransfer) {
@@ -60,11 +45,11 @@ struct TransactionFormView: View {
     }
 
     private var accounts: [AccountResponse] {
-        viewModel.accounts.selectable(keeping: keptAccountIds)
+        viewModel.accounts.selectable(keeping: mode.keptAccountIds)
     }
 
     private var transferTargets: [AccountResponse] {
-        viewModel.accounts.transferTargets(from: values.accountId, keeping: keptAccountIds)
+        viewModel.accounts.transferTargets(from: values.accountId, keeping: mode.keptAccountIds)
     }
 
     var body: some View {
@@ -99,12 +84,12 @@ struct TransactionFormView: View {
     private var typeSection: some View {
         Section {
             Picker("Type", selection: $values.kind) {
-                ForEach(kinds, id: \.self) { kind in
+                ForEach(mode.kinds, id: \.self) { kind in
                     Text(kind.displayName).tag(kind)
                 }
             }
             .pickerStyle(.segmented)
-            .disabled(kinds.count < 2)
+            .disabled(mode.kinds.count < 2)
         } footer: {
             if isIncompleteTransfer {
                 Text("The other account of this transfer was deleted. It can only be deleted.")
@@ -223,7 +208,7 @@ struct TransactionFormView: View {
             errorMessage = message
             return
         }
-        guard let currency, let magnitude = Decimal(string: values.amountText) else { return }
+        guard let currency, let magnitude = values.amount() else { return }
         submitting = true
         errorMessage = nil
         do {

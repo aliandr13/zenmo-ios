@@ -116,15 +116,18 @@ struct TransactionsView: View {
 
             Section {
                 ForEach(viewModel.transactions) { txn in
-                    TransactionRow(
-                        txn: txn,
-                        accountName: viewModel.accountName(for: txn.accountId),
-                        categoryName: viewModel.categoryName(for: txn.categoryId),
-                        transferLabel: viewModel.transferLabel(for: txn)
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture { formMode = .edit(txn) }
-                    .accessibilityAddTraits(.isButton)
+                    Button {
+                        formMode = .edit(txn)
+                    } label: {
+                        TransactionRow(
+                            txn: txn,
+                            accountName: viewModel.accountName(for: txn.accountId),
+                            categoryName: viewModel.categoryName(for: txn.categoryId),
+                            transferLabel: viewModel.transferLabel(for: txn)
+                        )
+                    }
+                    // A button row highlights on tap; primary tint keeps the row's text colours.
+                    .tint(.primary)
                     .accessibilityHint("Edit")
                     .swipeActions {
                         Button("Delete", role: .destructive) {

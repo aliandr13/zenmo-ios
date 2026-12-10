@@ -67,7 +67,7 @@ Sources/
     └── Transactions/
         ├── TransactionsView.swift
         ├── TransactionFormView.swift # add / edit form: Expense / Income / Transfer
-        ├── TxnFormValues.swift       # form values: prefill from a row, validation, requests; date-only format
+        ├── TxnFormValues.swift       # form values: prefill, validation, requests; dates; amount text
         └── TxnKind.swift             # form type, amount sign, account choices, row label
 Tests/
 ├── APITypesDecodingTests.swift   # API JSON decoding/encoding (accounts, money, auth)
