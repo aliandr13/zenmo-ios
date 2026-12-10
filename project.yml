@@ -35,7 +35,8 @@ targets:
       - path: Tests
     dependencies:
       # Hosted in the app (TEST_HOST) for `@testable import ZenmoApp`. Unsigned (CI: CODE_SIGNING_ALLOWED=NO), the
-      # Keychain calls may fail (errSecMissingEntitlement); no test reads the Keychain back, so they don't depend on it
+      # Keychain may be unavailable (errSecMissingEntitlement): tests use an in-memory TokenStore, and the Keychain
+      # suite checks at run time and is skipped when the Keychain doesn't work
       - target: ZenmoApp
     settings:
       base:

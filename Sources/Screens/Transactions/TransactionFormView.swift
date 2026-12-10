@@ -212,35 +212,13 @@ struct TransactionFormView: View {
         submitting = true
         errorMessage = nil
         do {
-            try await save(magnitude: magnitude, currency: currency)
+            try await viewModel.save(values, magnitude: magnitude, currency: currency, editing: editing)
             submitting = false
             dismiss()
             await viewModel.reload()
         } catch {
             submitting = false
             errorMessage = error.localizedDescription
-        }
-    }
-
-    /// Creates the row, or updates the edited one (a transfer leg through its transfer, which changes both sides).
-    private func save(magnitude: Decimal, currency: String) async throws {
-        if isTransfer {
-            let request = values.transferRequest(amount: magnitude)
-            if let transferId = editing?.transferId {
-                _ = try await TransfersAPI.update(id: transferId, request)
-            } else {
-                _ = try await TransfersAPI.create(request)
-            }
-        } else {
-            let request = values.transactionRequest(magnitude: magnitude, currency: currency)
-            if let editing {
-                _ = try await TransactionsAPI.update(id: editing.id, request)
-            } else {
-                _ = try await TransactionsAPI.create(request)
-            }
-        }
-        if editing == nil {
-            viewModel.lastAddedKind = values.kind
         }
     }
 

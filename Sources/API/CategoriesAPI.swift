@@ -1,7 +1,7 @@
 import Foundation
 
 enum CategoriesAPI {
-    static func list() async throws -> [CategoryResponse] {
-        try await APIClient.shared.get("/api/categories")
+    static func list(client: APIClient = .shared) async throws -> [CategoryResponse] {
+        try await client.get("/api/categories")
     }
 }

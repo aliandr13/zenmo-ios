@@ -87,12 +87,13 @@ jobs:
             exit 1
           fi
 
+      # ZEN-073: at least 90% line coverage of the non-view code (views, the app entry point and the Keychain wrapper
+      # are left out; see the script). The per-file table goes to the job summary, also when the check fails.
       - name: Coverage
         run: |
-          xcrun xccov view --report --only-targets TestResults.xcresult | tee coverage.txt
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat coverage.txt >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          set -o pipefail
+          echo '### Line coverage (non-view code)' >> "$GITHUB_STEP_SUMMARY"
+          scripts/coverage-check.sh TestResults.xcresult 90 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
         if: failure()
