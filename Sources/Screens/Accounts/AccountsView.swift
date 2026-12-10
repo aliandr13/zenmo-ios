@@ -77,11 +77,13 @@ private struct AccountRow: View {
     let account: AccountResponse
 
     var body: some View {
+        // One formatter for every amount of the row.
+        let money = MoneyFormat(currency: account.currency)
         VStack(alignment: .leading, spacing: 4) {
             Text(account.name)
                 .font(.body)
             HStack {
-                Text(formattedMoney(account.currentBalance, currency: account.currency))
+                Text(money.string(account.currentBalance))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -91,15 +93,13 @@ private struct AccountRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            if let pendingLine = account.pendingLine(money) {
+                Text(pendingLine)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 2)
-    }
-
-    private func formattedMoney(_ amount: Decimal, currency: String) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = currency
-        return formatter.string(from: amount as NSDecimalNumber) ?? "\(amount) \(currency)"
     }
 
     private func utilization(balance: Decimal, limit: Decimal) -> String {

@@ -65,9 +65,30 @@ struct AccountResponse: Codable, Identifiable, Sendable {
     let paymentDueDay: Int?
     let closingDay: Int?
     let archived: Bool
+    /// Sum of the account's PENDING transactions (not part of `currentBalance`, which counts POSTED only).
+    /// The back end always sends it (0 when none); optional so a response without it still decodes.
+    let pendingTotal: Decimal?
+
+    /// Pending amount, 0 when missing.
+    var pending: Decimal { pendingTotal ?? 0 }
+
+    /// Current balance once the pending transactions post.
+    var balanceWithPending: Decimal { currentBalance + pending }
 
     /// Picker label that tells apart accounts with the same name, e.g. "AmEx - Credit".
     var pickerLabel: String { "\(name) - \(type.displayName)" }
+}
+
+extension AccountResponse {
+    /// "Pending: -$42.10 · With pending: $1,276.66 (owed)", like the web's Pending column and its "With pending"
+    /// hint (ZEN-062): the total is shown without its sign, with "(owed)" when it is negative.
+    /// `nil` when the pending amount shows as zero. `money` must be a `MoneyFormat` for this account's currency.
+    func pendingLine(_ money: MoneyFormat) -> String? {
+        if money.isZero(pending) { return nil }
+        let total = balanceWithPending
+        let owed = total < 0 && !money.isZero(total) ? " (owed)" : ""
+        return "Pending: \(money.string(pending)) · With pending: \(money.string(abs(total)))\(owed)"
+    }
 }
 
 extension [AccountResponse] {
