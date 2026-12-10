@@ -53,6 +53,7 @@ Sources/
 │   ├── AuthAPI.swift             # login / register / me
 │   ├── AccountsAPI.swift         # accounts endpoints
 │   ├── TransactionsAPI.swift     # transactions endpoints (paged list, create, delete)
+│   ├── TransfersAPI.swift        # transfers between accounts (create, delete both sides)
 │   └── CategoriesAPI.swift       # categories endpoints
 ├── Auth/
 │   ├── AuthStore.swift           # Session state (@MainActor ObservableObject)
@@ -64,9 +65,13 @@ Sources/
     ├── Accounts/
     │   └── AccountsView.swift
     └── Transactions/
-        └── TransactionsView.swift
+        ├── TransactionsView.swift
+        ├── AddTransactionView.swift  # Expense / Income / Transfer form
+        └── TxnKind.swift             # form type, amount sign, transfer To filter and row label
 Tests/
-├── APITypesDecodingTests.swift   # API JSON decoding/encoding
+├── APITypesDecodingTests.swift   # API JSON decoding/encoding (accounts, money, auth)
+├── TransactionTypesTests.swift   # transaction and transfer JSON
+├── TxnKindTests.swift            # add-transaction type logic
 ├── APIClientTests.swift          # APIClient against a stubbed server
 └── Support/StubServer.swift      # URLProtocol stub + test helpers
 ```
@@ -82,9 +87,13 @@ Points to `http://localhost:8080` in debug builds and `https://zenmo.fyi` in rel
 - **Accounts** — accounts grouped into *Credit*, *Checking & Cash*, and *Savings* sections, showing current
   balance and, for credit cards with a limit, utilization. Pull to refresh.
 - **Transactions** — infinite-scroll list (loads the next page as you scroll), pull to refresh, swipe to delete,
-  and an *Add transaction* form (account, category, transaction date, amount, currency, optional description, status, posted date for Posted, merchant).
-  The amount is signed (negative = expense, positive = income); posted transactions update the account balance on the
-  server, and the currency must match the account's.
+  and an *Add transaction* form with a type: **Expense** (default), **Income** or **Transfer** — the last type used is
+  preselected next time. Expense/Income: account, category, transaction date, amount, optional description, status,
+  posted date for Posted, merchant. The amount is entered positive and its sign comes from the type; the currency is
+  the account's. Posted transactions update the account balance on the server.
+- **Transfers** — *Transfer* moves money between two active accounts in the same currency (From / To; no category or
+  merchant), e.g. paying a credit card from checking. Each side shows in the list as "⇄ To …" / "From …"; swiping to
+  delete either side deletes the whole transfer.
 - **Settings** — shows the signed-in email and a *Log out* button (also revokes the session on the server).
 
 ## Status
@@ -94,7 +103,7 @@ Points to `http://localhost:8080` in debug builds and `https://zenmo.fyi` in rel
 | Login        | Done    |
 | Register     | Done    |
 | Accounts     | Done (read-only list) |
-| Transactions | Done (list, add, delete) |
+| Transactions | Done (list, add incl. transfers, delete; no edit yet) |
 | Settings     | Done    |
 | Dashboard    | Planned (placeholder tab) |
 | Categories   | Planned (placeholder tab; categories are already loaded for the transaction form) |

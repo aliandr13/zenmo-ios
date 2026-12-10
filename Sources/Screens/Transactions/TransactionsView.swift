@@ -10,6 +10,8 @@ final class TransactionsViewModel: ObservableObject {
     @Published var isLoadingMore = false
     @Published var errorMessage: String?
     @Published var selectedAccountId: String?
+    /// Type of the last transaction added; a new form starts with it, so several transfers can be entered in a row.
+    var lastAddedKind: TxnKind = .expense
 
     private var currentPage = 0
     private var isLastPage = false
@@ -22,6 +24,11 @@ final class TransactionsViewModel: ObservableObject {
 
     func accountName(for id: String) -> String {
         accounts.first { $0.id == id }?.pickerLabel ?? "Unknown account"
+    }
+
+    /// "To AmEx - Credit" / "From Checking - Checking" for a transfer leg, `nil` for a plain transaction.
+    func transferLabel(for txn: TxnResponse) -> String? {
+        txn.transferLabel(counterpartLabel: txn.counterpartAccountId.map(accountName(for:)))
     }
 
     func categoryName(for id: String?) -> String? {
@@ -71,10 +78,17 @@ final class TransactionsViewModel: ObservableObject {
         }
     }
 
+    /// Deletes a transaction; for a transfer leg, the whole transfer (both legs) via the transfer endpoint, since
+    /// the transaction endpoint rejects a leg with 409.
     func delete(_ txn: TxnResponse) async {
         do {
-            try await TransactionsAPI.delete(id: txn.id)
-            transactions.removeAll { $0.id == txn.id }
+            if let transferId = txn.transferId {
+                try await TransfersAPI.delete(id: transferId)
+                transactions.removeAll { $0.transferId == transferId }
+            } else {
+                try await TransactionsAPI.delete(id: txn.id)
+                transactions.removeAll { $0.id == txn.id }
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -105,7 +119,8 @@ struct TransactionsView: View {
                     TransactionRow(
                         txn: txn,
                         accountName: viewModel.accountName(for: txn.accountId),
-                        categoryName: viewModel.categoryName(for: txn.categoryId)
+                        categoryName: viewModel.categoryName(for: txn.categoryId),
+                        transferLabel: viewModel.transferLabel(for: txn)
                     )
                     .swipeActions {
                         Button("Delete", role: .destructive) {
@@ -158,7 +173,9 @@ struct TransactionsView: View {
             AddTransactionView(viewModel: viewModel)
         }
         .confirmationDialog(
-            "Delete this transaction? This action cannot be undone.",
+            pendingDelete?.isTransfer == true
+                ? "Delete this transfer? Both sides will be deleted. This action cannot be undone."
+                : "Delete this transaction? This action cannot be undone.",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
             titleVisibility: .visible
         ) {
@@ -177,11 +194,20 @@ private struct TransactionRow: View {
     let txn: TxnResponse
     let accountName: String
     let categoryName: String?
+    /// "To …" / "From …" for a transfer leg.
+    let transferLabel: String?
+
+    /// A transfer leg shows "⇄ To AmEx - Credit", followed by its description if it has one.
+    private var title: String {
+        guard let transferLabel else { return txn.description ?? "—" }
+        let description = txn.description.map { " · \($0)" } ?? ""
+        return "⇄ \(transferLabel)\(description)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(txn.description ?? "—")
+                Text(title)
                 Spacer()
                 Text(txn.amount.formattedMoney(currency: txn.currency))
                     .font(.body.weight(.medium))
@@ -216,141 +242,5 @@ private struct TransactionRow: View {
             .background((txn.status == .posted ? Color.green : Color.orange).opacity(0.15))
             .foregroundStyle(txn.status == .posted ? .green : .orange)
             .clipShape(Capsule())
-    }
-}
-
-private struct AddTransactionView: View {
-    @ObservedObject var viewModel: TransactionsViewModel
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var accountId = ""
-    @State private var categoryId = ""
-    @State private var date = Date()
-    @State private var postDate = Date()
-    @State private var amountText = ""
-    @State private var currency = "USD"
-    @State private var description = ""
-    @State private var status: TxnStatus = .posted
-    @State private var merchant = ""
-    @State private var errorMessage: String?
-    @State private var submitting = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Account", selection: $accountId) {
-                        Text("Select").tag("")
-                        ForEach(viewModel.activeAccounts) { account in
-                            Text(account.pickerLabel).tag(account.id)
-                        }
-                    }
-                    Picker("Category", selection: $categoryId) {
-                        Text("None").tag("")
-                        ForEach(viewModel.categories) { category in
-                            Text(category.name).tag(category.id)
-                        }
-                    }
-                    DatePicker("Transaction date", selection: $date, displayedComponents: .date)
-                        .onChange(of: date) { oldDate, newDate in
-                            // The posted date follows the transaction date while they are equal, and can never
-                            // be earlier (the API rejects that).
-                            let calendar = Calendar.current
-                            if calendar.isDate(postDate, inSameDayAs: oldDate)
-                                || calendar.startOfDay(for: postDate) < calendar.startOfDay(for: newDate) {
-                                postDate = newDate
-                            }
-                        }
-                    TextField("Amount", text: $amountText)
-                        .keyboardType(.decimalPad)
-                    TextField("Currency", text: $currency)
-                        .textInputAutocapitalization(.characters)
-                    TextField("Description (optional)", text: $description)
-                    Picker("Status", selection: $status) {
-                        ForEach(TxnStatus.allCases, id: \.self) { status in
-                            Text(status.displayName).tag(status)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    if status == .posted {
-                        DatePicker(
-                            "Posted date",
-                            selection: $postDate,
-                            in: Calendar.current.startOfDay(for: date)...,
-                            displayedComponents: .date
-                        )
-                    }
-                    TextField("Merchant (optional)", text: $merchant)
-                }
-
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage).foregroundStyle(.red)
-                    }
-                }
-            }
-            .navigationTitle("New Transaction")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(submitting ? "Saving…" : "Save") {
-                        Task { await submit() }
-                    }
-                    .disabled(submitting)
-                }
-            }
-        }
-    }
-
-    private func submit() async {
-        guard !accountId.isEmpty else {
-            errorMessage = "Select an account"
-            return
-        }
-        guard let amount = Decimal(string: amountText) else {
-            errorMessage = "Enter a valid amount"
-            return
-        }
-        let trimmedDescription = description.trimmingCharacters(in: .whitespaces)
-        submitting = true
-        errorMessage = nil
-        let request = TxnRequest(
-            accountId: accountId,
-            categoryId: categoryId.isEmpty ? nil : categoryId,
-            transactionDate: DateOnlyFormatter.string(from: date),
-            postDate: status == .posted ? DateOnlyFormatter.string(from: postDate) : nil,
-            amount: amount,
-            currency: currency,
-            description: trimmedDescription.isEmpty ? nil : trimmedDescription,
-            merchant: merchant.isEmpty ? nil : merchant,
-            status: status
-        )
-        do {
-            _ = try await TransactionsAPI.create(request)
-            submitting = false
-            dismiss()
-            await viewModel.reload()
-        } catch {
-            submitting = false
-            errorMessage = error.localizedDescription
-        }
-    }
-}
-
-private enum DateOnlyFormatter {
-    static let formatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .iso8601)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        // The picked date is a local calendar day: format it in the device's zone, not UTC (ZEN-071).
-        formatter.timeZone = .autoupdatingCurrent
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
-    static func string(from date: Date) -> String {
-        formatter.string(from: date)
     }
 }
