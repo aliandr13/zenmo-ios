@@ -17,11 +17,6 @@ final class TransactionsViewModel: ObservableObject {
     private var isLastPage = false
     private let pageSize = 20
 
-    /// Accounts a new transaction can use: archived ones are left out (like the web).
-    var activeAccounts: [AccountResponse] {
-        accounts.filter { !$0.archived }
-    }
-
     func accountName(for id: String) -> String {
         accounts.first { $0.id == id }?.pickerLabel ?? "Unknown account"
     }
@@ -78,26 +73,31 @@ final class TransactionsViewModel: ObservableObject {
         }
     }
 
-    /// Deletes a transaction; for a transfer leg, the whole transfer (both legs) via the transfer endpoint, since
-    /// the transaction endpoint rejects a leg with 409.
+    /// Swipe-to-delete: an error is shown above the list.
     func delete(_ txn: TxnResponse) async {
         do {
-            if let transferId = txn.transferId {
-                try await TransfersAPI.delete(id: transferId)
-                transactions.removeAll { $0.transferId == transferId }
-            } else {
-                try await TransactionsAPI.delete(id: txn.id)
-                transactions.removeAll { $0.id == txn.id }
-            }
+            try await performDelete(txn)
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Deletes a transaction; for a transfer leg, the whole transfer (both legs) via the transfer endpoint, since
+    /// the transaction endpoint rejects a leg with 409.
+    func performDelete(_ txn: TxnResponse) async throws {
+        if let transferId = txn.transferId {
+            try await TransfersAPI.delete(id: transferId)
+            transactions.removeAll { $0.transferId == transferId }
+        } else {
+            try await TransactionsAPI.delete(id: txn.id)
+            transactions.removeAll { $0.id == txn.id }
         }
     }
 }
 
 struct TransactionsView: View {
     @StateObject private var viewModel = TransactionsViewModel()
-    @State private var showAddForm = false
+    @State private var formMode: TxnFormMode?
     @State private var pendingDelete: TxnResponse?
 
     var body: some View {
@@ -116,12 +116,19 @@ struct TransactionsView: View {
 
             Section {
                 ForEach(viewModel.transactions) { txn in
-                    TransactionRow(
-                        txn: txn,
-                        accountName: viewModel.accountName(for: txn.accountId),
-                        categoryName: viewModel.categoryName(for: txn.categoryId),
-                        transferLabel: viewModel.transferLabel(for: txn)
-                    )
+                    Button {
+                        formMode = .edit(txn)
+                    } label: {
+                        TransactionRow(
+                            txn: txn,
+                            accountName: viewModel.accountName(for: txn.accountId),
+                            categoryName: viewModel.categoryName(for: txn.categoryId),
+                            transferLabel: viewModel.transferLabel(for: txn)
+                        )
+                    }
+                    // A button row highlights on tap; primary tint keeps the row's text colours.
+                    .tint(.primary)
+                    .accessibilityHint("Edit")
                     .swipeActions {
                         Button("Delete", role: .destructive) {
                             pendingDelete = txn
@@ -156,7 +163,7 @@ struct TransactionsView: View {
                     Image(systemName: "line.3.horizontal.decrease.circle")
                 }
                 Button {
-                    showAddForm = true
+                    formMode = .add
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -169,13 +176,11 @@ struct TransactionsView: View {
         }
         .refreshable { await viewModel.reload() }
         .task { await viewModel.loadInitial() }
-        .sheet(isPresented: $showAddForm) {
-            AddTransactionView(viewModel: viewModel)
+        .sheet(item: $formMode) { mode in
+            TransactionFormView(viewModel: viewModel, mode: mode)
         }
         .confirmationDialog(
-            pendingDelete?.isTransfer == true
-                ? "Delete this transfer? Both sides will be deleted. This action cannot be undone."
-                : "Delete this transaction? This action cannot be undone.",
+            pendingDelete?.deleteConfirmation ?? "",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
             titleVisibility: .visible
         ) {

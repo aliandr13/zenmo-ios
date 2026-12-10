@@ -40,6 +40,25 @@ struct TxnKindTests {
         #expect(accounts.transferTargets(from: "eur").isEmpty)
         // No From account yet: every active account.
         #expect(accounts.transferTargets(from: "").map(\.id) == ["from", "card", "eur"])
+        // Editing a transfer that already uses an archived account: it stays a choice.
+        #expect(accounts.transferTargets(from: "from", keeping: ["from", "old"]).map(\.id) == ["card", "old"])
+        #expect(accounts.selectable().map(\.id) == ["from", "card", "eur"])
+        #expect(accounts.selectable(keeping: ["old"]).map(\.id) == ["from", "card", "old", "eur"])
+    }
+
+    @Test("Delete confirmation: a transfer deletes both sides")
+    func deleteConfirmation() throws {
+        let rows = try decoder.decode([TxnResponse].self, from: json("""
+            [
+              {"id": "t1", "accountId": "a1", "transactionDate": "2026-12-09", "amount": -50, "currency": "USD",
+               "status": "POSTED", "transferId": "x1", "counterpartAccountId": "a2"},
+              {"id": "t2", "accountId": "a1", "transactionDate": "2026-12-09", "amount": -5, "currency": "USD",
+               "status": "POSTED"}
+            ]
+            """))
+
+        #expect(rows[0].deleteConfirmation.contains("Both sides will be deleted"))
+        #expect(rows[1].deleteConfirmation == "Delete this transaction? This action cannot be undone.")
     }
 
     @Test("Transfer leg label: To for the outgoing side, From for the incoming one, deleted account")
