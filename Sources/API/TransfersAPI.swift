@@ -6,6 +6,11 @@ enum TransfersAPI {
         try await APIClient.shared.post("/api/transfers", body: request)
     }
 
+    /// Updates both sides; 409 if one of its accounts was deleted (then it can only be deleted).
+    static func update(id: String, _ request: TransferRequest) async throws -> TransferResponse {
+        try await APIClient.shared.put("/api/transfers/\(id)", body: request)
+    }
+
     /// Deletes both sides of the transfer.
     static func delete(id: String) async throws {
         try await APIClient.shared.delete("/api/transfers/\(id)")

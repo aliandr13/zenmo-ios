@@ -52,8 +52,8 @@ Sources/
 │   ├── APIClient.swift           # URLSession wrapper, JWT refresh, actor-isolated
 │   ├── AuthAPI.swift             # login / register / me
 │   ├── AccountsAPI.swift         # accounts endpoints
-│   ├── TransactionsAPI.swift     # transactions endpoints (paged list, create, delete)
-│   ├── TransfersAPI.swift        # transfers between accounts (create, delete both sides)
+│   ├── TransactionsAPI.swift     # transactions endpoints (paged list, create, update, delete)
+│   ├── TransfersAPI.swift        # transfers between accounts (create, update, delete both sides)
 │   └── CategoriesAPI.swift       # categories endpoints
 ├── Auth/
 │   ├── AuthStore.swift           # Session state (@MainActor ObservableObject)
@@ -66,12 +66,14 @@ Sources/
     │   └── AccountsView.swift
     └── Transactions/
         ├── TransactionsView.swift
-        ├── AddTransactionView.swift  # Expense / Income / Transfer form
-        └── TxnKind.swift             # form type, amount sign, transfer To filter and row label
+        ├── TransactionFormView.swift # add / edit form: Expense / Income / Transfer
+        ├── TxnFormValues.swift       # form values: prefill from a row, validation, requests; date-only format
+        └── TxnKind.swift             # form type, amount sign, account choices, row label
 Tests/
 ├── APITypesDecodingTests.swift   # API JSON decoding/encoding (accounts, money, auth)
 ├── TransactionTypesTests.swift   # transaction and transfer JSON
-├── TxnKindTests.swift            # add-transaction type logic
+├── TxnKindTests.swift            # transaction type, account choices, labels
+├── TxnFormValuesTests.swift      # editing: prefill, validation, requests
 ├── APIClientTests.swift          # APIClient against a stubbed server
 └── Support/StubServer.swift      # URLProtocol stub + test helpers
 ```
@@ -94,6 +96,10 @@ Points to `http://localhost:8080` in debug builds and `https://zenmo.fyi` in rel
 - **Transfers** — *Transfer* moves money between two active accounts in the same currency (From / To; no category or
   merchant), e.g. paying a credit card from checking. Each side shows in the list as "⇄ To …" / "From …"; swiping to
   delete either side deletes the whole transfer.
+- **Edit** — tap a row to edit it, e.g. to mark a pending transaction as posted (the balance follows on the server).
+  A transaction can switch between Expense and Income; a transfer stays a transfer and editing either side changes
+  both. Archived accounts the row already uses stay selectable. A transfer whose other account was deleted can only
+  be deleted. The form also has a *Delete* button.
 - **Settings** — shows the signed-in email and a *Log out* button (also revokes the session on the server).
 
 ## Status
@@ -103,7 +109,7 @@ Points to `http://localhost:8080` in debug builds and `https://zenmo.fyi` in rel
 | Login        | Done    |
 | Register     | Done    |
 | Accounts     | Done (read-only list) |
-| Transactions | Done (list, add incl. transfers, delete; no edit yet) |
+| Transactions | Done (list, add incl. transfers, edit, delete) |
 | Settings     | Done    |
 | Dashboard    | Planned (placeholder tab) |
 | Categories   | Planned (placeholder tab; categories are already loaded for the transaction form) |
