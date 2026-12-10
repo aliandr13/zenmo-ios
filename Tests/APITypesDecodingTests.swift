@@ -110,6 +110,18 @@ struct APITypesDecodingTests {
         #expect(Decimal(1000).formattedMoney(currency: "JPY", locale: locale) == "¥1,000")
     }
 
+    @Test("A half rounds away from zero, so a non-zero amount never shows as zero", arguments: [
+        ("0.005", "USD", "$0.01"),
+        ("-0.005", "USD", "-$0.01"),
+        ("0.5", "JPY", "¥1"),
+        ("-0.5", "JPY", "-¥1"),
+    ])
+    func formattedMoneyHalf(amount: String, currency: String, shown: String) throws {
+        let value = try #require(Decimal(string: amount))
+        #expect(!value.isZeroWhenRounded(currency: currency))
+        #expect(value.formattedMoney(currency: currency, locale: Locale(identifier: "en_US")) == shown)
+    }
+
     @Test("Money amounts decode without binary floating-point error", arguments: [
         "0.1", "0.01", "19.99", "-1234.56", "99999999.99", "1E+2",
     ])

@@ -23,6 +23,9 @@ extension Decimal {
         formatter.locale = locale
         formatter.numberStyle = .currency
         formatter.currencyCode = currency
+        // Halves away from zero, as `NSDecimalRound(.plain)` in `isZeroWhenRounded` and the web's Intl formatting
+        // (the default, half-even, would show 0.005 USD as "$0.00" while the zero check says it isn't zero).
+        formatter.roundingMode = .halfUp
         return formatter
     }
 }
