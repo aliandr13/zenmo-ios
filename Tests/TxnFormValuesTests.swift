@@ -181,6 +181,8 @@ struct TxnFormValuesTests {
         ("de_DE", " 20,5 ", "20.5"),
         ("de_DE", ",5", "0.5"),
         ("de_DE", "-5", "-5"),
+        // A lone dot is the decimal separator even where it groups thousands (see `AmountText`).
+        ("de_DE", "1.234", "1.234"),
         ("en_US", "19.95", "19.95"),
         ("en_US", "19.", "19"),
         ("en_US", "250", "250"),

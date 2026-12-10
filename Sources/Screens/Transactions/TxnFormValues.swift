@@ -154,7 +154,9 @@ extension TxnFormValues {
 /// Amount text in the form. The decimal pad shows the locale's separator (`,` in e.g. de_DE), which
 /// `Decimal(string:)` would stop at ("19,95" → 19), so the text is read in full or rejected: digits with one decimal
 /// separator — the locale's or `.` — and an optional leading `-` (so a negative amount gets its own message). Grouping
-/// separators are rejected, never misread.
+/// separators are not supported: text with both separators ("1.234,50") is rejected, but where the locale's separator
+/// is not a dot, a lone dot is read as the decimal one ("1.234" in de_DE → 1.234). That keeps a pasted "19.95" working;
+/// the decimal pad there has no `.` key, so it takes a paste or a hardware keyboard.
 enum AmountText {
     static func decimal(from text: String, locale: Locale = .current) -> Decimal? {
         var normalized = text.trimmingCharacters(in: .whitespaces)
