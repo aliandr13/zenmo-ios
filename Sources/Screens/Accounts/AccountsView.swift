@@ -73,18 +73,6 @@ struct AccountsView: View {
     }
 }
 
-extension AccountResponse {
-    /// "Pending: -$42.10 · With pending: $1,276.66 (owed)", like the web's Pending column and its "With pending"
-    /// hint (ZEN-062): the total is shown without its sign, with "(owed)" when it is negative.
-    /// `nil` when the pending amount shows as zero. `money` must be a `MoneyFormat` for this account's currency.
-    func pendingLine(_ money: MoneyFormat) -> String? {
-        if money.isZero(pending) { return nil }
-        let total = balanceWithPending
-        let owed = total < 0 && !money.isZero(total) ? " (owed)" : ""
-        return "Pending: \(money.string(pending)) · With pending: \(money.string(abs(total)))\(owed)"
-    }
-}
-
 private struct AccountRow: View {
     let account: AccountResponse
 
