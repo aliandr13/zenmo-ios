@@ -40,7 +40,7 @@ If `xcodebuild` or `swiftlint` says the active developer directory is the Comman
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`).
 
 CI (`.github/workflows/ci.yml`) runs SwiftLint and the tests on every pull request and on `main`, and fails when the
-line coverage of the non-view code is below 80%. To check it locally, run the tests with
+line coverage of the non-view code is below 90%. To check it locally, run the tests with
 `-resultBundlePath TestResults.xcresult`, then `scripts/coverage-check.sh TestResults.xcresult`.
 
 ## Project structure
@@ -87,7 +87,7 @@ Tests/
 ├── AppHostTests.swift            # the app hosting the tests stays idle
 └── Support/                      # URLProtocol stub, in-memory TokenStore, serialized parent suite
 scripts/
-└── coverage-check.sh             # CI coverage gate (non-view code ≥ 80%)
+└── coverage-check.sh             # CI coverage gate (non-view code ≥ 90%)
 ```
 
 ## API

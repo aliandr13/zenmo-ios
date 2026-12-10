@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fails when the line coverage of the app's non-view code is below the minimum (ZEN-073), like JaCoCo's 80% in the
-# back end. Usage: scripts/coverage-check.sh <path.xcresult> [minimum percent, default 80]
+# Fails when the line coverage of the app's non-view code is below the minimum (ZEN-073), stricter than JaCoCo's 80%
+# in the back end. Usage: scripts/coverage-check.sh <path.xcresult> [minimum percent, default 90]
 #
 # Measured: every source file of ZenmoApp.app except
 #   - *View.swift   SwiftUI views (keep logic out of them: view models, formatters and request building go in other
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 result=${1:?usage: coverage-check.sh <path.xcresult> [minimum percent]}
-minimum=${2:-80}
+minimum=${2:-90}
 excluded='(View|/ZenmoApp|/KeychainService)\.swift$'
 
 report=$(xcrun xccov view --report --json "$result" | jq --arg excluded "$excluded" '
