@@ -72,9 +72,6 @@ struct AccountResponse: Codable, Identifiable, Sendable {
     /// Pending amount, 0 when missing.
     var pending: Decimal { pendingTotal ?? 0 }
 
-    /// `true` when the pending amount shows as non-zero in the account's currency.
-    var hasPending: Bool { !pending.isZeroWhenRounded(currency: currency) }
-
     /// Current balance once the pending transactions post.
     var balanceWithPending: Decimal { currentBalance + pending }
 

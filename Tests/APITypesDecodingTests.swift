@@ -7,6 +7,8 @@ import Testing
 @Suite("API types: JSON decoding")
 struct APITypesDecodingTests {
     private let decoder = JSONDecoder()
+    /// Fixed locale, so formatted amounts don't depend on the simulator's region.
+    private let usd = MoneyFormat(currency: "USD", locale: Locale(identifier: "en_US"))
 
     // MARK: - Accounts
 
@@ -46,7 +48,7 @@ struct APITypesDecodingTests {
         #expect(account.closingDay == 31)
         #expect(account.archived == false)
         #expect(account.pendingTotal == Decimal(string: "-42.10"))
-        #expect(account.hasPending)
+        #expect(account.pendingLine(usd) == "Pending: -$42.10 · With pending: $1,276.66 (owed)")
         #expect(account.balanceWithPending == Decimal(string: "-1276.66"))
         #expect(account.pickerLabel == "AmEx - Credit")
     }
@@ -70,7 +72,7 @@ struct APITypesDecodingTests {
         #expect(account.archived)
         #expect(account.pendingTotal == nil)
         #expect(account.pending == 0)
-        #expect(!account.hasPending)
+        #expect(account.pendingLine(MoneyFormat(currency: "EUR")) == nil)
     }
 
     @Test("Pending: exact decimal sum with the balance; amounts that round to zero don't count", arguments: [
@@ -88,7 +90,24 @@ struct APITypesDecodingTests {
             """))
 
         #expect(account.balanceWithPending == Decimal(string: withPending))
-        #expect(account.hasPending == shown)
+        #expect((account.pendingLine(usd) != nil) == shown)
+    }
+
+    @Test("Pending line: \"(owed)\" only when the total with pending is negative", arguments: [
+        ("100.00", "-20.00", "Pending: -$20.00 · With pending: $80.00"),
+        ("100.00", "25.50", "Pending: $25.50 · With pending: $125.50"),
+        ("10.00", "-30.00", "Pending: -$30.00 · With pending: $20.00 (owed)"),
+        ("10.00", "-10.00", "Pending: -$10.00 · With pending: $0.00"),
+    ])
+    func pendingLine(balance: String, pending: String, line: String) throws {
+        let account = try decoder.decode(AccountResponse.self, from: json("""
+            {
+              "id": "a1", "name": "Main", "type": "CHECKING", "currency": "USD",
+              "currentBalance": \(balance), "pendingTotal": \(pending), "archived": false
+            }
+            """))
+
+        #expect(account.pendingLine(usd) == line)
     }
 
     @Test("Zero after rounding uses the currency's minor units", arguments: [

@@ -73,15 +73,29 @@ struct AccountsView: View {
     }
 }
 
+extension AccountResponse {
+    /// "Pending: -$42.10 · With pending: $1,276.66 (owed)", like the web's Pending column and its "With pending"
+    /// hint (ZEN-062): the total is shown without its sign, with "(owed)" when it is negative.
+    /// `nil` when the pending amount shows as zero. `money` must be a `MoneyFormat` for this account's currency.
+    func pendingLine(_ money: MoneyFormat) -> String? {
+        if money.isZero(pending) { return nil }
+        let total = balanceWithPending
+        let owed = total < 0 && !money.isZero(total) ? " (owed)" : ""
+        return "Pending: \(money.string(pending)) · With pending: \(money.string(abs(total)))\(owed)"
+    }
+}
+
 private struct AccountRow: View {
     let account: AccountResponse
 
     var body: some View {
+        // One formatter for every amount of the row.
+        let money = MoneyFormat(currency: account.currency)
         VStack(alignment: .leading, spacing: 4) {
             Text(account.name)
                 .font(.body)
             HStack {
-                Text(account.currentBalance.formattedMoney(currency: account.currency))
+                Text(money.string(account.currentBalance))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -91,23 +105,13 @@ private struct AccountRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if account.hasPending {
-                Text(pendingText)
+            if let pendingLine = account.pendingLine(money) {
+                Text(pendingLine)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)
-    }
-
-    /// "Pending: -$42.10 · With pending: $1,276.66 (owed)", like the web's Pending column and its "With pending"
-    /// hint (ZEN-062): the total is shown without its sign, with "(owed)" when it is negative.
-    private var pendingText: String {
-        let currency = account.currency
-        let pending = account.pending.formattedMoney(currency: currency)
-        let total = account.balanceWithPending
-        let owed = total < 0 && !total.isZeroWhenRounded(currency: currency) ? " (owed)" : ""
-        return "Pending: \(pending) · With pending: \(abs(total).formattedMoney(currency: currency))\(owed)"
     }
 
     private func utilization(balance: Decimal, limit: Decimal) -> String {
