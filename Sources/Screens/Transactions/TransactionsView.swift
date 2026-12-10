@@ -183,7 +183,7 @@ private struct TransactionRow: View {
             HStack {
                 Text(txn.description ?? "—")
                 Spacer()
-                Text(formattedMoney(txn.amount, currency: txn.currency))
+                Text(txn.amount.formattedMoney(currency: txn.currency))
                     .font(.body.weight(.medium))
             }
             HStack(spacing: 6) {
@@ -216,13 +216,6 @@ private struct TransactionRow: View {
             .background((txn.status == .posted ? Color.green : Color.orange).opacity(0.15))
             .foregroundStyle(txn.status == .posted ? .green : .orange)
             .clipShape(Capsule())
-    }
-
-    private func formattedMoney(_ amount: Decimal, currency: String) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = currency
-        return formatter.string(from: amount as NSDecimalNumber) ?? "\(amount) \(currency)"
     }
 }
 

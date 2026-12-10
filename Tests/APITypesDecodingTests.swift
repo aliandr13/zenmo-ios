@@ -3,7 +3,7 @@ import Testing
 @testable import ZenmoApp
 
 /// The fixtures mirror the back end's JSON (`AccountResponse`, `TransactionResponse` records), including fields iOS
-/// does not decode yet (`createdAt`, `pendingTotal`, `lastStatement`, `transferId`…): they must be ignored.
+/// does not decode yet (`createdAt`, `lastStatement`, `transferId`…): they must be ignored.
 @Suite("API types: JSON decoding")
 struct APITypesDecodingTests {
     private let decoder = JSONDecoder()
@@ -45,6 +45,9 @@ struct APITypesDecodingTests {
         #expect(account.paymentDueDay == 25)
         #expect(account.closingDay == 31)
         #expect(account.archived == false)
+        #expect(account.pendingTotal == Decimal(string: "-42.10"))
+        #expect(account.hasPending)
+        #expect(account.balanceWithPending == Decimal(string: "-1276.66"))
         #expect(account.pickerLabel == "AmEx - Credit")
     }
 
@@ -65,6 +68,46 @@ struct APITypesDecodingTests {
         #expect(account.closingDay == nil)
         #expect(account.currentBalance == 0)
         #expect(account.archived)
+        #expect(account.pendingTotal == nil)
+        #expect(account.pending == 0)
+        #expect(!account.hasPending)
+    }
+
+    @Test("Pending: exact decimal sum with the balance; amounts that round to zero don't count", arguments: [
+        ("0.1", "0.2", "0.3", true),
+        ("100.00", "0", "100.00", false),
+        ("100.00", "0.004", "100.004", false),
+        ("100.00", "-0.005", "99.995", true),
+    ])
+    func pendingTotal(balance: String, pending: String, withPending: String, shown: Bool) throws {
+        let account = try decoder.decode(AccountResponse.self, from: json("""
+            {
+              "id": "a1", "name": "Main", "type": "CHECKING", "currency": "USD",
+              "currentBalance": \(balance), "pendingTotal": \(pending), "archived": false
+            }
+            """))
+
+        #expect(account.balanceWithPending == Decimal(string: withPending))
+        #expect(account.hasPending == shown)
+    }
+
+    @Test("Zero after rounding uses the currency's minor units", arguments: [
+        ("0.004", "USD", true),
+        ("0.005", "USD", false),
+        ("0.4", "JPY", true),
+        ("0.0004", "BHD", true),
+        ("0.0005", "BHD", false),
+    ])
+    func zeroWhenRounded(amount: String, currency: String, zero: Bool) throws {
+        let value = try #require(Decimal(string: amount))
+        #expect(value.isZeroWhenRounded(currency: currency) == zero)
+    }
+
+    @Test("Money formatting uses the currency, with an exact amount")
+    func formattedMoney() {
+        let locale = Locale(identifier: "en_US")
+        #expect(Decimal(string: "-1234.56")?.formattedMoney(currency: "USD", locale: locale) == "-$1,234.56")
+        #expect(Decimal(1000).formattedMoney(currency: "JPY", locale: locale) == "¥1,000")
     }
 
     @Test("Money amounts decode without binary floating-point error", arguments: [

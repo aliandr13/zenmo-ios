@@ -81,7 +81,7 @@ private struct AccountRow: View {
             Text(account.name)
                 .font(.body)
             HStack {
-                Text(formattedMoney(account.currentBalance, currency: account.currency))
+                Text(account.currentBalance.formattedMoney(currency: account.currency))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -91,15 +91,23 @@ private struct AccountRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            if account.hasPending {
+                Text(pendingText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 2)
     }
 
-    private func formattedMoney(_ amount: Decimal, currency: String) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = currency
-        return formatter.string(from: amount as NSDecimalNumber) ?? "\(amount) \(currency)"
+    /// "Pending: -$42.10 · With pending: $1,276.66 (owed)", like the web's Pending column and its "With pending"
+    /// hint (ZEN-062): the total is shown without its sign, with "(owed)" when it is negative.
+    private var pendingText: String {
+        let currency = account.currency
+        let pending = account.pending.formattedMoney(currency: currency)
+        let total = account.balanceWithPending
+        let owed = total < 0 && !total.isZeroWhenRounded(currency: currency) ? " (owed)" : ""
+        return "Pending: \(pending) · With pending: \(abs(total).formattedMoney(currency: currency))\(owed)"
     }
 
     private func utilization(balance: Decimal, limit: Decimal) -> String {

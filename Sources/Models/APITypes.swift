@@ -65,6 +65,18 @@ struct AccountResponse: Codable, Identifiable, Sendable {
     let paymentDueDay: Int?
     let closingDay: Int?
     let archived: Bool
+    /// Sum of the account's PENDING transactions (not part of `currentBalance`, which counts POSTED only).
+    /// The back end always sends it (0 when none); optional so a response without it still decodes.
+    let pendingTotal: Decimal?
+
+    /// Pending amount, 0 when missing.
+    var pending: Decimal { pendingTotal ?? 0 }
+
+    /// `true` when the pending amount shows as non-zero in the account's currency.
+    var hasPending: Bool { !pending.isZeroWhenRounded(currency: currency) }
+
+    /// Current balance once the pending transactions post.
+    var balanceWithPending: Decimal { currentBalance + pending }
 
     /// Picker label that tells apart accounts with the same name, e.g. "AmEx - Credit".
     var pickerLabel: String { "\(name) - \(type.displayName)" }
