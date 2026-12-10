@@ -55,6 +55,30 @@ extension UsesStubServer {
             #expect(meRequest.authorization == "Bearer saved-access")
         }
 
+        @Test("Cancelling the caller of start() (its window closed) doesn't cancel the restore; a second caller waits")
+        func restoreOutlivesCancelledCaller() async throws {
+            let gate = Gate()
+            let server = StubServer { _, _ in
+                gate.pass() // the test cancels the first caller here
+                return (200, Self.userJSON)
+            }
+            let tokens = savedSession()
+            let store = AuthStore(client: server.makeClient(tokenStore: tokens), tokenStore: tokens)
+
+            let firstWindow = Task { await store.start() }
+            await gate.waitUntilReached()
+            firstWindow.cancel()
+            let secondWindow = Task { await store.start() }
+            gate.open()
+            await firstWindow.value
+            await secondWindow.value
+
+            #expect(store.currentUser?.userId == "u1")
+            #expect(store.restoreError == nil)
+            #expect(!store.isRestoring)
+            #expect(server.calls == ["GET \(Self.mePath)"])
+        }
+
         @Test("A rejected refresh token at launch: logged out, saved tokens cleared")
         func rejectedSessionAtLaunch() async {
             let server = StubServer { _, _ in (401, Data()) } // /me, then the refresh

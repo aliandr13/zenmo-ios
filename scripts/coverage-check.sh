@@ -3,16 +3,18 @@
 # in the back end. Usage: scripts/coverage-check.sh <path.xcresult> [minimum percent, default 90]
 #
 # Measured: every source file of ZenmoApp.app except
-#   - *View.swift   SwiftUI views (keep logic out of them: view models, formatters and request building go in other
-#                   files, which are then measured automatically)
-#   - ZenmoApp.swift   the app entry point
-#   - KeychainService.swift   an unsigned build (CI) has no Keychain access, so its tests are skipped there
+#   - Sources/Screens/**/*View.swift   SwiftUI views (`*ViewModel.swift` files there are measured)
+#   - Sources/ZenmoApp.swift   the app entry point
+#   - Sources/Auth/KeychainService.swift   an unsigned build (CI) may have no Keychain access, and then its tests are
+#     skipped
+# Logic inside a view file is never measured: "keep logic out of views" (view models, formatters and request building
+# go in other files, which are then measured automatically) is a convention this script cannot enforce.
 # Prints a per-file table (also usable in $GITHUB_STEP_SUMMARY) and the total.
 set -euo pipefail
 
 result=${1:?usage: coverage-check.sh <path.xcresult> [minimum percent]}
 minimum=${2:-90}
-excluded='(View|/ZenmoApp|/KeychainService)\.swift$'
+excluded='/Sources/(Screens/.+View|ZenmoApp|Auth/KeychainService)\.swift$'
 
 report=$(xcrun xccov view --report --json "$result" | jq --arg excluded "$excluded" '
   [.targets[] | select(.name == "ZenmoApp.app") | .files[] | select(.path | test($excluded) | not)

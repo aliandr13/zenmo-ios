@@ -12,9 +12,10 @@ private let keychainAvailable: Bool = {
 
 /// The real Keychain, under item names of its own (`keyPrefix`), so the app's saved session is never touched.
 ///
-/// An unsigned build (`CODE_SIGNING_ALLOWED=NO`, as on CI) has no Keychain access (`errSecMissingEntitlement`), so the
-/// suite runs only where the Keychain works, e.g. from Xcode, which signs simulator builds to run locally. That's why
-/// the CI coverage gate leaves `KeychainService.swift` out.
+/// An unsigned build (`CODE_SIGNING_ALLOWED=NO`, as on CI) may have no Keychain access (`errSecMissingEntitlement`), so
+/// the suite checks at run time and runs only where the Keychain works (locally unsigned it doesn't; from Xcode, which
+/// signs simulator builds to run locally, it does). Since it may be skipped on CI, the coverage gate leaves
+/// `KeychainService.swift` out.
 @Suite("Keychain token store", .enabled(if: keychainAvailable))
 struct KeychainServiceTests {
     @Test("Tokens round-trip, are overwritten, and are cleared")

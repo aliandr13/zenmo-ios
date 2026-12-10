@@ -17,7 +17,9 @@ final class AuthStore: ObservableObject {
 
     private let client: APIClient
     private let tokenStore: any TokenStore
-    private var started = false
+    /// The registration and restore started by the first `start()`. The store owns it, so it outlives the view that
+    /// called `start()`: closing that window (iPad) mid-restore doesn't cancel it.
+    private var startTask: Task<Void, Never>?
 
     /// Does nothing until `start()`: the app starts it from its root view, and a test run (where the app only hosts the
     /// tests) never does, so it neither restores the saved session nor calls the real API.
@@ -29,14 +31,14 @@ final class AuthStore: ObservableObject {
         self.tokenStore = tokenStore
     }
 
-    /// Registers for session expiry and restores the saved session. Runs once; later calls return at once.
+    /// Registers for session expiry and restores the saved session, once: a later call (another window) awaits the
+    /// same work. Cancelling the caller (its view went away) doesn't cancel the restore.
     func start() async {
-        guard !started else { return }
-        started = true
-        await client.setAuthFailureHandler { [weak self] expired in
-            await self?.sessionExpired(generation: expired)
+        let task = startTask ?? Task { [weak self] in
+            await self?.registerAndRestore()
         }
-        await tryRestoreSession()
+        startTask = task
+        await task.value
     }
 
     func login(email: String, password: String) async throws {
@@ -75,6 +77,13 @@ final class AuthStore: ObservableObject {
     }
 
     // MARK: - Private
+
+    private func registerAndRestore() async {
+        await client.setAuthFailureHandler { [weak self] expired in
+            await self?.sessionExpired(generation: expired)
+        }
+        await tryRestoreSession()
+    }
 
     private func tryRestoreSession() async {
         defer { isRestoring = false }
