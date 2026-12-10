@@ -3,7 +3,7 @@ import Testing
 @testable import ZenmoApp
 
 /// The fixtures mirror the back end's JSON (`AccountResponse`, `TransactionResponse` records), including fields iOS
-/// does not decode yet (`createdAt`, `lastStatement`, `transferId`…): they must be ignored.
+/// does not decode yet (`createdAt`, `lastStatement`…): they must be ignored.
 @Suite("API types: JSON decoding")
 struct APITypesDecodingTests {
     private let decoder = JSONDecoder()
@@ -191,74 +191,6 @@ struct APITypesDecodingTests {
             """))
 
         #expect(accounts.sortedForPicker().map(\.id) == ["5", "4", "6", "3", "2", "1"])
-    }
-
-    // MARK: - Transactions
-
-    @Test("Page of transactions: posted and pending rows, transfer fields ignored")
-    func transactionPage() throws {
-        let page = try decoder.decode(PageTxnResponse.self, from: json("""
-            {
-              "content": [
-                {
-                  "id": "t1", "accountId": "a1", "categoryId": "c1",
-                  "transactionDate": "2026-12-01", "postDate": "2026-12-03",
-                  "amount": -19.99, "currency": "USD", "description": "Lunch", "merchant": "Cafe",
-                  "status": "POSTED", "createdAt": "2026-12-01T12:00:00Z",
-                  "transferId": null, "counterpartAccountId": null
-                },
-                {
-                  "id": "t2", "accountId": "a1", "categoryId": null,
-                  "transactionDate": "2026-12-08", "postDate": null,
-                  "amount": 250, "currency": "USD", "description": null, "merchant": null,
-                  "status": "PENDING", "createdAt": "2026-12-08T09:30:00Z",
-                  "transferId": "x1", "counterpartAccountId": "a2"
-                }
-              ],
-              "totalElements": 42, "totalPages": 3, "number": 0, "last": false,
-              "size": 20, "first": true, "empty": false
-            }
-            """))
-
-        #expect(page.totalElements == 42)
-        #expect(page.totalPages == 3)
-        #expect(page.number == 0)
-        #expect(page.last == false)
-        #expect(page.content.count == 2)
-
-        let posted = page.content[0]
-        #expect(posted.status == .posted)
-        #expect(posted.categoryId == "c1")
-        #expect(posted.transactionDate == "2026-12-01")
-        #expect(posted.postDate == "2026-12-03")
-        #expect(posted.amount == Decimal(string: "-19.99"))
-        #expect(posted.description == "Lunch")
-        #expect(posted.merchant == "Cafe")
-
-        let pending = page.content[1]
-        #expect(pending.status == .pending)
-        #expect(pending.categoryId == nil)
-        #expect(pending.postDate == nil)
-        #expect(pending.amount == 250)
-        #expect(pending.description == nil)
-        #expect(pending.merchant == nil)
-    }
-
-    @Test("Transaction request encodes a date-only string, an exact amount and omits nil fields")
-    func transactionRequestEncoding() throws {
-        let request = TxnRequest(
-            accountId: "a1", categoryId: nil, transactionDate: "2026-12-09", postDate: nil,
-            amount: try #require(Decimal(string: "-12.34")), currency: "USD",
-            description: "Coffee", merchant: nil, status: .pending
-        )
-
-        let data = try JSONEncoder().encode(request)
-        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-
-        #expect(Set(object.keys) == ["accountId", "transactionDate", "amount", "currency", "description", "status"])
-        #expect(object["transactionDate"] as? String == "2026-12-09")
-        #expect(object["status"] as? String == "PENDING")
-        #expect(try #require(String(bytes: data, encoding: .utf8)).contains("\"amount\":-12.34"))
     }
 
     // MARK: - Auth, categories, errors

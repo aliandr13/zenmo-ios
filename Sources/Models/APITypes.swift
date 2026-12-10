@@ -136,6 +136,13 @@ struct TxnResponse: Codable, Identifiable, Sendable {
     let description: String?
     let merchant: String?
     let status: TxnStatus
+    /// Set when this row is one side (leg) of a transfer between two accounts (ZEN-054); edit and delete it only
+    /// through `/api/transfers/{transferId}` (the transaction endpoints return 409).
+    let transferId: String?
+    /// For a transfer leg: the other side's account (`nil` if that account was deleted, or not a transfer).
+    let counterpartAccountId: String?
+
+    var isTransfer: Bool { transferId != nil }
 }
 
 struct TxnRequest: Codable, Sendable {
@@ -156,6 +163,35 @@ struct PageTxnResponse: Codable, Sendable {
     let totalPages: Int
     let number: Int
     let last: Bool
+}
+
+// MARK: - Transfers
+
+/// Moves `amount` (positive) from one account to another of the same currency (ZEN-054).
+struct TransferRequest: Codable, Sendable {
+    let fromAccountId: String
+    let toAccountId: String
+    let amount: Decimal
+    let transactionDate: String
+    /// Required when `status` is POSTED; `nil` (left out of the JSON) for PENDING.
+    let postDate: String?
+    let description: String?
+    let status: TxnStatus
+}
+
+struct TransferResponse: Codable, Identifiable, Sendable {
+    let id: String
+    /// `nil` if that account (and so that side of the transfer) was deleted.
+    let fromAccountId: String?
+    let toAccountId: String?
+    let outTransactionId: String?
+    let inTransactionId: String?
+    let amount: Decimal
+    let currency: String
+    let transactionDate: String
+    let postDate: String?
+    let description: String?
+    let status: TxnStatus
 }
 
 // MARK: - Internal
