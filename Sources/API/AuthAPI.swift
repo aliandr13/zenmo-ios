@@ -1,29 +1,29 @@
 import Foundation
 
 enum AuthAPI {
-    static func login(email: String, password: String) async throws -> TokensResponse {
-        try await APIClient.shared.postPublic(
+    static func login(email: String, password: String, client: APIClient = .shared) async throws -> TokensResponse {
+        try await client.postPublic(
             "/api/auth/login",
             body: LoginRequest(email: email, password: password)
         )
     }
 
-    static func register(email: String, password: String) async throws -> TokensResponse {
-        try await APIClient.shared.postPublic(
+    static func register(email: String, password: String, client: APIClient = .shared) async throws -> TokensResponse {
+        try await client.postPublic(
             "/api/auth/register",
             body: RegisterRequest(email: email, password: password)
         )
     }
 
     /// Revokes the refresh token on the server. Always 204, also for an unknown token.
-    static func logout(refreshToken: String) async throws {
-        try await APIClient.shared.postPublicVoid(
+    static func logout(refreshToken: String, client: APIClient = .shared) async throws {
+        try await client.postPublicVoid(
             "/api/auth/logout",
             body: RefreshRequest(refreshToken: refreshToken)
         )
     }
 
-    static func me() async throws -> CurrentUser {
-        try await APIClient.shared.get("/api/auth/me")
+    static func me(client: APIClient = .shared) async throws -> CurrentUser {
+        try await client.get("/api/auth/me")
     }
 }

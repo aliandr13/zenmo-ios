@@ -1,29 +1,45 @@
 import Foundation
 import Security
 
-enum KeychainService {
-    private static let accessTokenKey = "com.zenmo.accessToken"
-    private static let refreshTokenKey = "com.zenmo.refreshToken"
+/// Where the session's tokens persist between launches. The app uses `KeychainService`; tests pass an in-memory store,
+/// so a test run never touches the tokens of the dev session in the simulator's Keychain.
+protocol TokenStore: Sendable {
+    func saveTokens(access: String, refresh: String)
+    func loadTokens() -> (access: String, refresh: String)?
+    func clearTokens()
+}
 
-    static func saveTokens(access: String, refresh: String) {
+/// Tokens in the Keychain (the web UI keeps its session via an HttpOnly refresh cookie instead).
+struct KeychainService: TokenStore {
+    private let accessTokenKey: String
+    private let refreshTokenKey: String
+
+    /// - Parameter keyPrefix: prefix of the two Keychain item names. The app keeps the default; a test passes its own,
+    ///   so it neither reads nor overwrites the app's items.
+    init(keyPrefix: String = "com.zenmo") {
+        accessTokenKey = "\(keyPrefix).accessToken"
+        refreshTokenKey = "\(keyPrefix).refreshToken"
+    }
+
+    func saveTokens(access: String, refresh: String) {
         set(access, forKey: accessTokenKey)
         set(refresh, forKey: refreshTokenKey)
     }
 
-    static func loadTokens() -> (access: String, refresh: String)? {
+    func loadTokens() -> (access: String, refresh: String)? {
         guard let access = get(forKey: accessTokenKey),
               let refresh = get(forKey: refreshTokenKey) else { return nil }
         return (access, refresh)
     }
 
-    static func clearTokens() {
+    func clearTokens() {
         delete(forKey: accessTokenKey)
         delete(forKey: refreshTokenKey)
     }
 
     // MARK: - Private primitives
 
-    private static func set(_ value: String, forKey key: String) {
+    private func set(_ value: String, forKey key: String) {
         let data = Data(value.utf8)
         delete(forKey: key)
         let attrs: [CFString: Any] = [
@@ -34,7 +50,7 @@ enum KeychainService {
         SecItemAdd(attrs as CFDictionary, nil)
     }
 
-    private static func get(forKey key: String) -> String? {
+    private func get(forKey key: String) -> String? {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrAccount: key,
@@ -47,7 +63,7 @@ enum KeychainService {
         return String(data: data, encoding: .utf8)
     }
 
-    private static func delete(forKey key: String) {
+    private func delete(forKey key: String) {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrAccount: key,

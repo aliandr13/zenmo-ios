@@ -1,7 +1,7 @@
 import Foundation
 
 enum AccountsAPI {
-    static func list() async throws -> [AccountResponse] {
-        try await APIClient.shared.get("/api/accounts")
+    static func list(client: APIClient = .shared) async throws -> [AccountResponse] {
+        try await client.get("/api/accounts")
     }
 }

@@ -36,16 +36,19 @@ private extension APIClientError {
 }
 
 actor APIClient {
-    static let shared = APIClient()
+    static let shared = APIClient(session: .shared, tokenStore: KeychainService())
 
-    /// For tests only (they pass a session whose `URLProtocol` stubs the server): the app must use `shared`. A second
-    /// client would have its own refresh task and generation, so its refresh would not be single-flight with `shared`'s
-    /// and would rotate the refresh token under it.
-    init(session: URLSession = .shared) {
+    /// For tests only (they pass a session whose `URLProtocol` stubs the server and an in-memory token store): the
+    /// app must use `shared`. A second client would have its own refresh task and generation, so its refresh would not
+    /// be single-flight with `shared`'s and would rotate the refresh token under it.
+    init(session: URLSession, tokenStore: any TokenStore) {
         self.session = session
+        self.tokenStore = tokenStore
     }
 
     private let session: URLSession
+    /// Where a refresh saves the rotated tokens and an ended session clears them (the Keychain in the app).
+    private let tokenStore: any TokenStore
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -83,7 +86,10 @@ actor APIClient {
         onAuthFailure = handler
     }
 
-    /// Ends the session: clears the tokens (memory + Keychain) and returns the refresh token they held, so it can be
+    /// For tests: whether an auth-failure handler is registered.
+    var hasAuthFailureHandler: Bool { onAuthFailure != nil }
+
+    /// Ends the session: clears the tokens (memory + token store) and returns the refresh token they held, so it can be
     /// revoked.
     func endSession() -> String? {
         let refresh = storedRefreshToken
@@ -201,7 +207,7 @@ actor APIClient {
         }
         accessToken = tokens.accessToken
         storedRefreshToken = tokens.refreshToken
-        KeychainService.saveTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
+        tokenStore.saveTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
     }
 
     private func expireSession() async {
@@ -210,11 +216,11 @@ actor APIClient {
         await onAuthFailure?(expired)
     }
 
-    /// Clears the tokens (memory + Keychain) and starts a new, empty generation.
+    /// Clears the tokens (memory + token store) and starts a new, empty generation.
     private func clearTokens() {
         accessToken = nil
         storedRefreshToken = nil
-        KeychainService.clearTokens()
+        tokenStore.clearTokens()
         generation += 1
     }
 

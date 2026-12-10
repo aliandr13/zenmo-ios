@@ -75,6 +75,6 @@ struct RegisterView: View {
 #Preview {
     NavigationStack {
         RegisterView()
-            .environmentObject(AuthStore())
+            .environmentObject(AuthStore(client: .shared, tokenStore: KeychainService()))
     }
 }

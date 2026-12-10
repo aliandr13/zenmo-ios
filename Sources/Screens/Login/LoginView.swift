@@ -73,5 +73,5 @@ struct LoginView: View {
 
 #Preview {
     LoginView()
-        .environmentObject(AuthStore())
+        .environmentObject(AuthStore(client: .shared, tokenStore: KeychainService()))
 }

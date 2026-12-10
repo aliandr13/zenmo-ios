@@ -15,46 +15,55 @@ final class AuthStore: ObservableObject {
     /// The `APIClient` generation of this store's session; an expiry of any other generation is ignored.
     private var sessionGeneration: Int?
 
-    /// - Parameter restoresSession: false skips loading the saved session at launch (and registering the auth-failure
-    ///   handler): used when the app only hosts the unit tests.
-    init(restoresSession: Bool = true) {
-        guard restoresSession else {
-            isRestoring = false
-            return
+    private let client: APIClient
+    private let tokenStore: any TokenStore
+    private var started = false
+
+    /// Does nothing until `start()`: the app starts it from its root view, and a test run (where the app only hosts the
+    /// tests) never does, so it neither restores the saved session nor calls the real API.
+    /// - Parameters:
+    ///   - client: `APIClient.shared` in the app; a stubbed client in tests.
+    ///   - tokenStore: the same store as the client's (the Keychain in the app), read at launch and written on login.
+    init(client: APIClient, tokenStore: any TokenStore) {
+        self.client = client
+        self.tokenStore = tokenStore
+    }
+
+    /// Registers for session expiry and restores the saved session. Runs once; later calls return at once.
+    func start() async {
+        guard !started else { return }
+        started = true
+        await client.setAuthFailureHandler { [weak self] expired in
+            await self?.sessionExpired(generation: expired)
         }
-        Task { [weak self] in
-            await APIClient.shared.setAuthFailureHandler { [weak self] expired in
-                await self?.sessionExpired(generation: expired)
-            }
-            await self?.tryRestoreSession()
-        }
+        await tryRestoreSession()
     }
 
     func login(email: String, password: String) async throws {
         isLoading = true
         defer { isLoading = false }
-        let tokens = try await AuthAPI.login(email: email, password: password)
+        let tokens = try await AuthAPI.login(email: email, password: password, client: client)
         await storeTokens(tokens)
-        currentUser = try await AuthAPI.me()
+        currentUser = try await AuthAPI.me(client: client)
     }
 
     func register(email: String, password: String) async throws {
         isLoading = true
         defer { isLoading = false }
-        let tokens = try await AuthAPI.register(email: email, password: password)
+        let tokens = try await AuthAPI.register(email: email, password: password, client: client)
         await storeTokens(tokens)
-        currentUser = try await AuthAPI.me()
+        currentUser = try await AuthAPI.me(client: client)
     }
 
     /// Clears the session locally first (the UI returns to login at once), then revokes the refresh token on the
     /// server. Errors are ignored: the token then just expires on its own.
     func logout() async {
-        let refresh = await APIClient.shared.endSession()
+        let refresh = await client.endSession()
         sessionGeneration = nil
         currentUser = nil
         restoreError = nil
         if let refresh {
-            try? await AuthAPI.logout(refreshToken: refresh)
+            try? await AuthAPI.logout(refreshToken: refresh, client: client)
         }
     }
 
@@ -69,15 +78,15 @@ final class AuthStore: ObservableObject {
 
     private func tryRestoreSession() async {
         defer { isRestoring = false }
-        guard let (access, refresh) = KeychainService.loadTokens() else { return }
-        sessionGeneration = await APIClient.shared.setTokens(access: access, refresh: refresh)
+        guard let (access, refresh) = tokenStore.loadTokens() else { return }
+        sessionGeneration = await client.setTokens(access: access, refresh: refresh)
         await loadRestoredUser()
     }
 
     private func loadRestoredUser() async {
         restoreError = nil
         do {
-            currentUser = try await AuthAPI.me()
+            currentUser = try await AuthAPI.me(client: client)
         } catch APIClientError.unauthorized {
             // The session is rejected. Usually APIClient already cleared the tokens (refresh token rejected), but a
             // 401 can also follow a successful refresh: log out so the tokens are cleared and revoked either way.
@@ -99,7 +108,7 @@ final class AuthStore: ObservableObject {
     }
 
     private func storeTokens(_ tokens: TokensResponse) async {
-        sessionGeneration = await APIClient.shared.setTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
-        KeychainService.saveTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
+        sessionGeneration = await client.setTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
+        tokenStore.saveTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
     }
 }

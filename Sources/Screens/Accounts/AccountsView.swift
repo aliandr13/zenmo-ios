@@ -1,35 +1,5 @@
 import SwiftUI
 
-@MainActor
-final class AccountsViewModel: ObservableObject {
-    @Published var accounts: [AccountResponse] = []
-    @Published var isLoading = true
-    @Published var errorMessage: String?
-
-    var creditAccounts: [AccountResponse] {
-        accounts.filter { $0.type == .credit }
-    }
-
-    var checkingAndCashAccounts: [AccountResponse] {
-        accounts.filter { $0.type == .checking || $0.type == .cash }
-    }
-
-    var savingsAccounts: [AccountResponse] {
-        accounts.filter { $0.type == .savings }
-    }
-
-    func load() async {
-        isLoading = true
-        errorMessage = nil
-        do {
-            accounts = try await AccountsAPI.list()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-        isLoading = false
-    }
-}
-
 struct AccountsView: View {
     @StateObject private var viewModel = AccountsViewModel()
 
@@ -88,7 +58,7 @@ private struct AccountRow: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if account.type == .credit, let limit = account.creditLimit, limit != 0 {
-                    Text(utilization(balance: account.currentBalance, limit: limit))
+                    Text(AccountsViewModel.utilizationText(balance: account.currentBalance, limit: limit))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -100,14 +70,5 @@ private struct AccountRow: View {
             }
         }
         .padding(.vertical, 2)
-    }
-
-    private func utilization(balance: Decimal, limit: Decimal) -> String {
-        // Credit balances are negative when money is owed (-200 = 200 owed), so owed = -balance.
-        let ratio = (-balance / limit) as NSDecimalNumber
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .percent
-        formatter.maximumFractionDigits = 1
-        return formatter.string(from: ratio) ?? "—"
     }
 }

@@ -39,7 +39,9 @@ If `xcodebuild` or `swiftlint` says the active developer directory is the Comman
 `sudo xcode-select -s /Applications/Xcode.app` (or prefix the command with
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`).
 
-CI (`.github/workflows/ci.yml`) runs SwiftLint and the tests on every pull request and on `main`.
+CI (`.github/workflows/ci.yml`) runs SwiftLint and the tests on every pull request and on `main`, and fails when the
+line coverage of the non-view code is below 80%. To check it locally, run the tests with
+`-resultBundlePath TestResults.xcresult`, then `scripts/coverage-check.sh TestResults.xcresult`.
 
 ## Project structure
 
@@ -57,15 +59,17 @@ Sources/
 │   └── CategoriesAPI.swift       # categories endpoints
 ├── Auth/
 │   ├── AuthStore.swift           # Session state (@MainActor ObservableObject)
-│   └── KeychainService.swift     # Token persistence in the Keychain
+│   └── KeychainService.swift     # TokenStore protocol + token persistence in the Keychain
 └── Screens/
     ├── RootView.swift            # Auth gate → TabView (+ Settings tab)
     ├── Login/
     ├── Register/
     ├── Accounts/
-    │   └── AccountsView.swift
+    │   ├── AccountsView.swift
+    │   └── AccountsViewModel.swift   # load, grouping by type, credit utilization
     └── Transactions/
         ├── TransactionsView.swift
+        ├── TransactionsViewModel.swift # paged list, filter, delete, save
         ├── TransactionFormView.swift # add / edit form: Expense / Income / Transfer
         ├── TxnFormValues.swift       # form values: prefill, validation, requests; dates; amount text
         └── TxnKind.swift             # form type, amount sign, account choices, row label
@@ -75,7 +79,15 @@ Tests/
 ├── TxnKindTests.swift            # transaction type, account choices, labels
 ├── TxnFormValuesTests.swift      # editing: prefill, validation, requests
 ├── APIClientTests.swift          # APIClient against a stubbed server
-└── Support/StubServer.swift      # URLProtocol stub + test helpers
+├── AuthStoreTests.swift          # session restore, login / register, logout, expiry
+├── AccountsViewModelTests.swift  # accounts list, credit utilization
+├── TransactionsViewModelTests.swift # paging, filter, delete, save
+├── EndpointsTests.swift          # method and path of every endpoint wrapper
+├── KeychainServiceTests.swift    # Keychain round trip (skipped in unsigned builds)
+├── AppHostTests.swift            # the app hosting the tests stays idle
+└── Support/                      # URLProtocol stub, in-memory TokenStore, serialized parent suite
+scripts/
+└── coverage-check.sh             # CI coverage gate (non-view code ≥ 80%)
 ```
 
 ## API

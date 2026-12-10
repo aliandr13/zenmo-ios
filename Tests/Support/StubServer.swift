@@ -27,12 +27,22 @@ final class StubServer: @unchecked Sendable {
         return URLSession(configuration: config)
     }
 
+    /// A client whose requests are answered by this stub; tokens go to `tokenStore` (never the Keychain).
+    func makeClient(tokenStore: InMemoryTokenStore = InMemoryTokenStore()) -> APIClient {
+        APIClient(session: makeSession(), tokenStore: tokenStore)
+    }
+
     var requests: [RecordedRequest] {
         lock.withLock { recorded }
     }
 
     func requests(to path: String) -> [RecordedRequest] {
         requests.filter { $0.path == path }
+    }
+
+    /// The requests as "METHOD path?query", e.g. "GET /api/transactions?page=0&size=20".
+    var calls: [String] {
+        requests.map { "\($0.method) \($0.target)" }
     }
 
     fileprivate static func respond(to request: URLRequest) throws -> (HTTPURLResponse, Data) {
@@ -56,12 +66,15 @@ final class StubServer: @unchecked Sendable {
 struct RecordedRequest: Sendable {
     let method: String
     let path: String
+    /// The path with its query, if any.
+    let target: String
     let authorization: String?
     let body: Data?
 
     init(request: URLRequest, body: Data?) {
         method = request.httpMethod ?? "GET"
         path = request.url?.path ?? ""
+        target = path + (request.url?.query.map { "?\($0)" } ?? "")
         authorization = request.value(forHTTPHeaderField: "Authorization")
         self.body = body
     }
@@ -161,5 +174,42 @@ final class Recorder<Value: Sendable>: @unchecked Sendable {
 
     var values: [Value] {
         lock.withLock { stored }
+    }
+}
+
+/// A `TokenStore` in memory, so tests never read or write the simulator's Keychain.
+final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: (access: String, refresh: String)?
+
+    init(access: String? = nil, refresh: String? = nil) {
+        if let access, let refresh { stored = (access, refresh) }
+    }
+
+    func saveTokens(access: String, refresh: String) {
+        lock.withLock { stored = (access, refresh) }
+    }
+
+    func loadTokens() -> (access: String, refresh: String)? {
+        lock.withLock { stored }
+    }
+
+    func clearTokens() {
+        lock.withLock { stored = nil }
+    }
+}
+
+/// A value shared between a test and its stub handler (which runs on a URL-loading thread).
+final class Locked<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+
+    init(_ value: Value) {
+        stored = value
+    }
+
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }
