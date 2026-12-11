@@ -11,6 +11,9 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: Sources
+    configFiles:
+      # Debug only: dev host + optional git-ignored Local.xcconfig (team, your Mac's name)
+      Debug: Config/Debug.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zenmo.ZenmoApp
@@ -18,10 +21,20 @@ targets:
         SWIFT_STRICT_CONCURRENCY: complete
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        # Lets the INFOPLIST_KEY_* settings below be merged into the Info.plist generated from `info`.
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          # Debug builds on a device reach the back end on the Mac over the local network (iOS asks the user once).
+          # Release builds don't get this key.
+          INFOPLIST_KEY_NSLocalNetworkUsageDescription: Connects to the Zenmo development server on your local network.
     info:
       path: ZenmoApp/Info.plist
       properties:
         UILaunchScreen: {}
+        # Empty in Release (ZENMO_DEV_HOST is set only in Config/Debug.xcconfig); read only by Debug device builds.
+        ZenmoDevHost: $(ZENMO_DEV_HOST)
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

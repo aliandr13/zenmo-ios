@@ -52,10 +52,23 @@ actor APIClient {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    #if DEBUG
+    #if DEBUG && targetEnvironment(simulator)
     var baseURL = "http://localhost:8080"
+    #elseif DEBUG
+    // On a device localhost is the phone itself: reach the Mac by its Bonjour name (ZENMO_DEV_HOST, set in the
+    // git-ignored Config/Local.xcconfig). ATS allows plain HTTP to .local hosts without an exception.
+    var baseURL = "http://\(APIClient.devHost):8080"
     #else
     let baseURL = "https://zenmo.fyi"
+    #endif
+
+    #if DEBUG && !targetEnvironment(simulator)
+    /// `ZenmoDevHost` from the Info.plist; localhost when it is missing or empty.
+    private static var devHost: String {
+        let host = (Bundle.main.object(forInfoDictionaryKey: "ZenmoDevHost") as? String)?
+            .trimmingCharacters(in: .whitespaces) ?? ""
+        return host.isEmpty ? "localhost" : host
+    }
     #endif
 
     private(set) var accessToken: String?

@@ -43,3 +43,6 @@ fastlane/test_output
 # Playgrounds
 timeline.xctimeline
 playground.xcworkspace
+
+# Per-developer build settings (team, dev host); see Config/Local.xcconfig.example
+Config/Local.xcconfig

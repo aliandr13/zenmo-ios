@@ -1,0 +1,7 @@
+// Debug-only build settings (committed). Per-developer values go in Config/Local.xcconfig (git-ignored);
+// copy Config/Local.xcconfig.example to start.
+
+// Host of the local back end for Debug builds on a real device. The simulator always uses localhost.
+ZENMO_DEV_HOST = localhost
+
+#include? "Local.xcconfig"
