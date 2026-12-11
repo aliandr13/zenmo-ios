@@ -1,0 +1,13 @@
+# Dependabot version updates (aliandr13/zenmo#5): GitHub Actions only (no third-party Swift dependencies).
+# Not covered (bump by hand in ci.yml): the SwiftLint container tag (keep = local brew version) and the
+# XcodeGen release zip + SHA-256 (keep = local version).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
