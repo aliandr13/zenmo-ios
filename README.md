@@ -39,7 +39,8 @@ If `xcodebuild` or `swiftlint` says the active developer directory is the Comman
 `sudo xcode-select -s /Applications/Xcode.app` (or prefix the command with
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`).
 
-CI (`.github/workflows/ci.yml`) runs SwiftLint and the tests on every pull request and on `main`, and fails when the
+CI (`.github/workflows/ci.yml`) runs SwiftLint and the tests on every pull request and on `main`, compiles a Debug
+build for a generic iPhone (device-only code; no device or signing needed), and fails when the
 line coverage of the non-view code is below 90%. To check it locally, run the tests with
 `-resultBundlePath TestResults.xcresult`, then `scripts/coverage-check.sh TestResults.xcresult`.
 

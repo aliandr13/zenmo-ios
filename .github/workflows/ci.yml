@@ -77,6 +77,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_TREAT_WARNINGS_AS_ERRORS=YES 2>&1 | tee build.log
 
+      # ZEN-076: the simulator build above never compiles device-only code (`#if !targetEnvironment(simulator)`,
+      # e.g. the dev host in APIClient). Compile a Debug build for a generic iPhone too: no device, no signing, nothing
+      # runs. Its log is appended to build.log, so the warning check below covers it.
+      - name: Device build (compile only)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ZenmoApp.xcodeproj \
+            -scheme ZenmoApp \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES 2>&1 | tee -a build.log
+
       # SWIFT_TREAT_WARNINGS_AS_ERRORS misses warnings inside macro expansions (e.g. `#expect`), which the log shows
       # as `macro expansion #expect:1:59: warning: …`. Any compiler warning (`<file>:<line>:<col>: warning:`) fails.
       - name: No compiler warnings
