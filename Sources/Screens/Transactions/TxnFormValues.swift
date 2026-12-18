@@ -53,6 +53,8 @@ struct TxnFormValues: Equatable {
     var description = ""
     var status: TxnStatus = .posted
     var merchant = ""
+    /// The bill the edited expense pays (#38), sent back unchanged: there is no bill picker on iOS yet.
+    var billId: String?
 
     /// A new row of the given type, dated today.
     init(kind: TxnKind, accountId: String, today: Date = Date()) {
@@ -76,6 +78,7 @@ struct TxnFormValues: Equatable {
             kind = txn.amount < 0 ? .expense : .income
             categoryId = txn.categoryId ?? ""
             merchant = txn.merchant ?? ""
+            billId = txn.billId
         }
         amountText = AmountText.string(from: txn.amount.magnitude, locale: locale)
         description = txn.description ?? ""
@@ -135,7 +138,8 @@ extension TxnFormValues {
         )
     }
 
-    /// The request for a plain transaction: the amount signed by `kind`, in the account's `currency`.
+    /// The request for a plain transaction: the amount signed by `kind`, in the account's `currency`. Only an expense
+    /// keeps its bill (the API rejects one on income).
     func transactionRequest(magnitude: Decimal, currency: String) -> TxnRequest {
         TxnRequest(
             accountId: accountId,
@@ -146,7 +150,8 @@ extension TxnFormValues {
             currency: currency,
             description: descriptionToSend,
             merchant: Self.trimmedOrNil(merchant),
-            status: status
+            status: status,
+            billId: kind == .expense ? billId : nil
         )
     }
 }

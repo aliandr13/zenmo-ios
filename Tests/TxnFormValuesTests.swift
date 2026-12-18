@@ -157,6 +157,22 @@ struct TxnFormValuesTests {
         #expect(pending.merchant == nil)
     }
 
+    @Test("An edited expense sends its bill back unchanged; as income it drops it (#38)")
+    func billRoundTrip() throws {
+        var values = TxnFormValues(editing: try txn("""
+            "amount": -45.50, "status": "PENDING", "billId": "b1"
+            """))
+        #expect(values.billId == "b1")
+        #expect(values.transactionRequest(magnitude: 45, currency: "USD").billId == "b1")
+
+        values.kind = .income
+        #expect(values.transactionRequest(magnitude: 45, currency: "USD").billId == nil)
+
+        let unlinked = TxnFormValues(editing: try txn(#""amount": -5, "status": "PENDING""#))
+        #expect(unlinked.billId == nil)
+        #expect(TxnFormValues(kind: .expense, accountId: "a1").billId == nil)
+    }
+
     @Test("An edited transfer keeps From and To and sends a positive amount")
     func editedTransferRequest() throws {
         let leg = try decoder.decode(TxnResponse.self, from: json("""
