@@ -168,6 +168,11 @@ struct TxnFormValuesTests {
         values.kind = .income
         #expect(values.transactionRequest(magnitude: 45, currency: "USD").billId == nil)
 
+        // Moved to an account in another currency: unlinked, so the edit can be saved (no bill picker on iOS).
+        values.kind = .expense
+        #expect(values.transactionRequest(magnitude: 45, currency: "usd").billId == "b1")
+        #expect(values.transactionRequest(magnitude: 45, currency: "EUR").billId == nil)
+
         let unlinked = TxnFormValues(editing: try txn(#""amount": -5, "status": "PENDING""#))
         #expect(unlinked.billId == nil)
         #expect(TxnFormValues(kind: .expense, accountId: "a1").billId == nil)
