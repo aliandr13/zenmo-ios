@@ -53,6 +53,10 @@ struct TxnFormValues: Equatable {
     var description = ""
     var status: TxnStatus = .posted
     var merchant = ""
+    /// The bill the edited expense pays (#38), sent back unchanged: there is no bill picker on iOS yet.
+    var billId: String?
+    /// The bill's currency: the edited row's, which the API checked against the bill when it was linked.
+    var billCurrency: String?
 
     /// A new row of the given type, dated today.
     init(kind: TxnKind, accountId: String, today: Date = Date()) {
@@ -76,6 +80,8 @@ struct TxnFormValues: Equatable {
             kind = txn.amount < 0 ? .expense : .income
             categoryId = txn.categoryId ?? ""
             merchant = txn.merchant ?? ""
+            billId = txn.billId
+            billCurrency = txn.billId == nil ? nil : txn.currency
         }
         amountText = AmountText.string(from: txn.amount.magnitude, locale: locale)
         description = txn.description ?? ""
@@ -123,6 +129,11 @@ extension TxnFormValues {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    private func keepsBill(currency: String) -> Bool {
+        guard kind == .expense, let billCurrency else { return false }
+        return billCurrency.caseInsensitiveCompare(currency) == .orderedSame
+    }
+
     func transferRequest(amount: Decimal) -> TransferRequest {
         TransferRequest(
             fromAccountId: accountId,
@@ -135,7 +146,9 @@ extension TxnFormValues {
         )
     }
 
-    /// The request for a plain transaction: the amount signed by `kind`, in the account's `currency`.
+    /// The request for a plain transaction: the amount signed by `kind`, in the account's `currency`. The bill is kept
+    /// only while the row stays an expense in the bill's currency (the API rejects anything else with 400, and with no
+    /// bill picker the user couldn't unlink it to save): moved to an account in another currency, it is unlinked.
     func transactionRequest(magnitude: Decimal, currency: String) -> TxnRequest {
         TxnRequest(
             accountId: accountId,
@@ -146,7 +159,8 @@ extension TxnFormValues {
             currency: currency,
             description: descriptionToSend,
             merchant: Self.trimmedOrNil(merchant),
-            status: status
+            status: status,
+            billId: keepsBill(currency: currency) ? billId : nil
         )
     }
 }

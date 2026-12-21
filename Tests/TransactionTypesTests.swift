@@ -95,6 +95,19 @@ struct TransactionTypesTests {
         #expect(try #require(String(bytes: data, encoding: .utf8)).contains("\"amount\":-12.34"))
     }
 
+    @Test("Transaction request sends billId when set (#38)")
+    func transactionRequestEncodesBill() throws {
+        let request = TxnRequest(
+            accountId: "a1", categoryId: nil, transactionDate: "2026-12-09", postDate: nil,
+            amount: -45, currency: "USD", description: nil, merchant: nil, status: .pending, billId: "b1"
+        )
+
+        let object = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+
+        #expect(object["billId"] as? String == "b1")
+    }
+
     // MARK: - Transfers
 
     @Test("Transfer request: positive exact amount; Pending leaves out postDate, nil description left out")

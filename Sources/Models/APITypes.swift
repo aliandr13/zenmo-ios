@@ -141,6 +141,9 @@ struct TxnResponse: Codable, Identifiable, Sendable {
     let transferId: String?
     /// For a transfer leg: the other side's account (`nil` if that account was deleted, or not a transfer).
     let counterpartAccountId: String?
+    /// The bill this expense pays (#38). The transaction PUT is a full replace: an edit must send it back, or the
+    /// bill is unlinked.
+    let billId: String?
 
     var isTransfer: Bool { transferId != nil }
 }
@@ -155,6 +158,8 @@ struct TxnRequest: Codable, Sendable {
     let description: String?
     let merchant: String?
     let status: TxnStatus
+    /// The bill this expense pays (#38); `nil` (left out) unlinks it. Only with a negative amount.
+    var billId: String?
 }
 
 struct PageTxnResponse: Codable, Sendable {
